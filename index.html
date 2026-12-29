@@ -5758,18 +5758,21 @@ function initial(sc) {
     cmd = final ? (fast ? 0.275 : 0.354) : cruise ? 0.37 : 0,
     n = 0.21 + cmd * 0.79;
   const departure=keralaAirports[selected[4]===undefined?1:selected[4]];
-  const spawnZ=departure.z+(stand?760:cruise?4200:final?2850:departure.length*.39);
+  const destination=keralaAirports[selected[5]===undefined?0:selected[5]];
+  const field=final?destination:departure;
+  const spawnX=cruise?(departure.x+destination.x)/2+300:stand?(field.code==="COK"?field.x-355:field.x+235):field.x;
+  const spawnZ=cruise?(departure.z+destination.z)/2:stand?(field.code==="COK"?field.z+1630:field.z+field.length*.20+340):field.z+(final?2850:field.length*.39);
   let a = {
     sc,
-    x: departure.x+(stand?110:cruise?900:0),
-    y: height(departure.x,departure.z)+alt,
+    x: spawnX,
+    y: height(spawnX,spawnZ)+alt,
     z: spawnZ,
     vx: 0,
     vy: final ? -(vel - head) * 0.0524 : 0,
     vz: final ? -Math.sqrt(vel * vel - wind * wind) + head : cruise ? -144 : 0,
     pitch: final ? (fast ? 0.081 : 0.047) : cruise ? 0.0358 : 0,
     bank: 0,
-    psi: stand ? PI / 2 : final ? -Math.asin(wind / vel) : departure.heading,
+    psi: stand ? PI / 2 : final ? -Math.asin(wind / vel) : field.heading,
     pr: 0,
     br: 0,
     yr: 0,
@@ -7054,6 +7057,8 @@ function pick(i) {
   names.forEach((_, j) =>
     click("opt" + j, () => {
       selected[i] = j;
+      if (i === 4 && selected[4] === selected[5]) selected[5] = (selected[4] + 1) % keralaAirports.length;
+      if (i === 5 && selected[5] === selected[4]) selected[5] = (selected[5] + 1) % keralaAirports.length;
       if (i === 1) {
         if (j === 6) selected[2] = 3;
         if (j === 7) selected[3] = 3;
@@ -7172,6 +7177,8 @@ function drawRegionMap() {
   const dep=keralaAirports[selected[4]===undefined?1:selected[4]],dest=keralaAirports[selected[5]===undefined?0:selected[5]];
   g.strokeStyle="#f5d47a";g.lineWidth=2.5;g.setLineDash([6,5]);g.beginPath();g.moveTo(px(dep.x),py(dep.z));g.lineTo(px(dest.x),py(dest.z));g.stroke();g.setLineDash([]);
   keralaAirports.forEach((a,i)=>dot(a.x,a.z,a.code,i===selected[4]?"#ffd46b":i===selected[5]?"#78f0c1":"#70e8ff"));
+  const routeKm=(Math.hypot(dest.x-dep.x,dest.z-dep.z)/1000).toFixed(1);
+  g.fillStyle="#bceeff";g.font="bold 12px Arial";g.fillText(dep.code+" → "+dest.code+" · "+routeKm+" km simulator route",10,h-10);
   dot(regionalX,regionalZ,"REGIONAL","#70e8ff");dot(kozhikodePos[0],kozhikodePos[1],"KOZHIKODE","#70e8ff");dot(kochiPos[0],kochiPos[1],"KOCHI","#ffd46b");dot(tvmPos[0],tvmPos[1],"THIRUVANANTHAPURAM","#70e8ff");
   dot(2250,-2250,"COAST TOWN","#7bdb9b");dot(-2550,1350,"HILL TOWN","#7bdb9b");dot(1250,-3050,"SOUTH TOWN","#7bdb9b");dot(-3150,-650,"WEST TOWN","#7bdb9b");
   g.save();g.translate(px(s.x),py(s.z));g.rotate(-s.psi);g.shadowColor="#55eaff";g.shadowBlur=12;g.fillStyle="#fff";g.beginPath();g.moveTo(0,-12);g.lineTo(7,8);g.lineTo(0,4);g.lineTo(-7,8);g.closePath();g.fill();g.restore();
