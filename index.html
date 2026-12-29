@@ -7163,8 +7163,8 @@ function home() {
 function drawRegionMap() {
   const cv = $("mapCanvas"), g = cv.getContext("2d");
   if (!cv || !g || !s) return;
-  const w=cv.width,h=cv.height, span=24500, cx=-1050, cz=-500;
-  const px=x=>(x-cx)/span*w+w/2, py=z=>(z-cz)/span*h+h/2;
+  const w=cv.width,h=cv.height, spanX=10000, spanZ=23000, cx=-1000, cz=-700;
+  const px=x=>(x-cx)/spanX*w+w/2, py=z=>(z-cz)/spanZ*h+h/2;
   g.clearRect(0,0,w,h);g.fillStyle="#061b2a";g.fillRect(0,0,w,h);
   g.strokeStyle="#24495a";g.lineWidth=1;
   for(let i=0;i<=10;i++){g.beginPath();g.moveTo(i*w/10,0);g.lineTo(i*w/10,h);g.stroke();g.beginPath();g.moveTo(0,i*h/10);g.lineTo(w,i*h/10);g.stroke();}
