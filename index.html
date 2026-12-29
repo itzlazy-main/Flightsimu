@@ -12,6 +12,28 @@
 #mapCanvas{width:100%;height:calc(100% - 23px);display:block}
 #mapPanel strong{font:700 10px Arial;letter-spacing:.16em;color:#8feeff}
 @media(max-width:700px){#mapToggle{top:15%;right:2%}#mapPanel{width:44vw;height:44vw;right:2%;top:22%}}
+
+/* SKYBOUND refreshed flight-deck and world UI */
+#menu{background:radial-gradient(ellipse at 78% 48%,#14779a26,transparent 35%),linear-gradient(90deg,#03101ff5 0%,#061b31dc 30%,#071c30a0 49%,#071c3008 78%),linear-gradient(0deg,#03101fc9,transparent 28%)}
+#menu:after{content:"REGIONAL FLIGHT NETWORK  /  COASTAL WORLD";position:absolute;right:4.2%;top:5.5%;font-size:.58em;letter-spacing:.2em;color:#b5eaff;background:#061a2b88;border:1px solid #8adfff40;border-radius:2em;padding:.85em 1.2em;backdrop-filter:blur(8px)}
+.setup{width:clamp(270px,22em,36vw);top:51%}
+.over{margin-bottom:1.1em}
+.list{backdrop-filter:blur(14px);border-color:#9ee8ff55;box-shadow:0 22px 60px #0005, inset 0 1px #ffffff12}
+.pick{padding:1.05em 1.15em;transition:background .18s}
+.pick:hover{background:#1d5573a8}
+.cta{min-height:3.25em;box-shadow:0 8px 28px #08bce94a, inset 0 1px #ffffff70}
+.location{padding:1em 1.2em;border:1px solid #b4e9ff38;border-radius:1em;background:#06182c9c;backdrop-filter:blur(10px)}
+.location b{font-size:1.12em}
+#hud .glass{backdrop-filter:blur(10px);background:linear-gradient(145deg,#102d47e8,#06182de8);border-color:#a6e6ff55;box-shadow:0 5px 16px #0005,inset 0 1px #ffffff18}
+#hud .bar{left:1.4%;right:1.4%}
+.tele{backdrop-filter:blur(12px);box-shadow:0 6px 20px #0005}
+#stick{border-color:#8ceaffbb;box-shadow:0 8px 24px #0005,inset 0 0 1.4em #6fdfff28}
+#rud,#thr{box-shadow:0 8px 24px #0005}
+#mapToggle{font-size:clamp(10px,1.1vw,14px);min-height:2.7em;padding:.6em 1.1em;box-shadow:0 6px 18px #0006;backdrop-filter:blur(12px)}
+#mapPanel{backdrop-filter:blur(14px);border-color:#8feaffaa;box-shadow:0 12px 36px #000a,inset 0 1px #ffffff25}
+#mapPanel strong{display:block;padding:2px 3px 6px}
+#mapCanvas{border-radius:7px}
+@media(max-width:700px){#menu:after{top:12%;right:4%;font-size:8px}.setup{top:53%;width:min(76vw,330px)}.location{right:3%;bottom:4%;font-size:.8em}.locnum{bottom:4%}.tele{gap:.45em;padding:.4em}.tele span{min-width:2.6em}#mapPanel{min-width:165px;min-height:165px}}
 </style></head><body>
 <canvas id="game"></canvas><canvas id="panel"></canvas>
 <section id="menu" class="fill"><div class="head row"><div class="brand"><svg viewBox="0 0 60 46"><path d="M1 38 50 3 59 3 40 41 28 41 44 17 13 38Z M13 43 34 30 25 43Z"/></svg>SKYBOUND</div><div class="tools"><button class="tool" id="audio" aria-label="Audio"></button><button class="tool" id="settings" aria-label="Settings"></button></div></div>
@@ -5221,6 +5243,8 @@ for (let i = 0; i < 2400; i++) {
 const townZones = [
   { x: 2250, z: -2250, radius: 620, seed: 9137 },
   { x: -2550, z: 1350, radius: 570, seed: 4271 },
+  { x: 1250, z: -3050, radius: 500, seed: 6029 },
+  { x: -3150, z: -650, radius: 480, seed: 7813 },
 ];
 for (const town of townZones) {
   let state = town.seed;
@@ -5266,6 +5290,26 @@ for (const town of townZones) {
 }
 for (let i = 0; i < 7; i++)
   bb(0x666967, 600 + i * 120, 0.1, -1450, 7, 0.13, 4900, 0, suburb);
+// Regional road corridors: terrain-following links between towns and airports.
+function worldRoad(ax, az, bx, bz, width = 24) {
+  const dx = bx - ax, dz = bz - az, length = Math.hypot(dx, dz);
+  const segments = Math.max(8, Math.ceil(length / 150));
+  for (let i = 0; i < segments; i++) {
+    const t = (i + 0.5) / segments;
+    const x = ax + dx * t, z = az + dz * t;
+    const y = height(x, z);
+    if (y < -2) continue;
+    const segLength = length / segments + 3;
+    const yaw = Math.atan2(dx, dz);
+    bb(0x4b5558, x, y + 0.28, z, width, 0.56, segLength, yaw, suburb);
+    bb(0xc6b96f, x, y + 0.59, z, 0.8, 0.035, segLength * 0.62, yaw, suburb);
+  }
+}
+worldRoad(0, -1800, 2250, -2250);
+worldRoad(0, -1800, -2550, 1350);
+worldRoad(2250, -2250, 1250, -3050, 18);
+worldRoad(-2550, 1350, -3150, -650, 18);
+worldRoad(-2550, 1350, -3900, 1450, 20);
 // Secondary regional airport: compact runway, parallel taxiway, apron and terminal.
 const regionalAirport = group(world);
 const regionalX = -3900, regionalZ = 1450, regionalY = height(regionalX, regionalZ);
@@ -6969,16 +7013,19 @@ function home() {
 function drawRegionMap() {
   const cv = $("mapCanvas"), g = cv.getContext("2d");
   if (!cv || !g || !s) return;
-  const w=cv.width,h=cv.height, span=10500, cx=0, cz=-900;
+  const w=cv.width,h=cv.height, span=12500, cx=-500, cz=-500;
   const px=x=>(x-cx)/span*w+w/2, py=z=>(z-cz)/span*h+h/2;
-  g.clearRect(0,0,w,h); g.fillStyle="#09283a";g.fillRect(0,0,w,h);
-  g.strokeStyle="#285367";g.lineWidth=1;
+  g.clearRect(0,0,w,h);g.fillStyle="#061b2a";g.fillRect(0,0,w,h);
+  g.strokeStyle="#24495a";g.lineWidth=1;
   for(let i=0;i<=10;i++){g.beginPath();g.moveTo(i*w/10,0);g.lineTo(i*w/10,h);g.stroke();g.beginPath();g.moveTo(0,i*h/10);g.lineTo(w,i*h/10);g.stroke();}
-  g.fillStyle="#1c594b";g.beginPath();g.ellipse(px(-1500),py(-1300),w*.39,h*.43,0,0,Math.PI*2);g.fill();
-  const dot=(x,z,label,color)=>{g.fillStyle=color;g.beginPath();g.arc(px(x),py(z),5,0,Math.PI*2);g.fill();g.fillStyle="#dff8ff";g.font="11px Arial";g.fillText(label,px(x)+8,py(z)-7)};
-  dot(0,-1800,"SKBD · MAIN","#ffd46b");dot(regionalX,regionalZ,"EAST REGIONAL","#70e8ff");
-  dot(2250,-2250,"COASTAL TOWN","#7bdb9b");dot(-2550,1350,"HILL TOWN","#7bdb9b");
-  g.save();g.translate(px(s.x),py(s.z));g.rotate(-s.psi);g.fillStyle="#ffffff";g.beginPath();g.moveTo(0,-10);g.lineTo(6,7);g.lineTo(0,4);g.lineTo(-6,7);g.closePath();g.fill();g.restore();
+  g.fillStyle="#174c43";g.beginPath();g.ellipse(px(-850),py(-950),w*.47,h*.46,-.18,0,Math.PI*2);g.fill();
+  g.strokeStyle="#d5bd7b";g.lineWidth=3;g.setLineDash([7,5]);
+  const route=(a,b)=>{g.beginPath();g.moveTo(px(a[0]),py(a[1]));g.lineTo(px(b[0]),py(b[1]));g.stroke();};
+  route([0,-1800],[2250,-2250]);route([0,-1800],[-2550,1350]);route([-2550,1350],[-3900,1450]);route([2250,-2250],[1250,-3050]);route([-2550,1350],[-3150,-650]);g.setLineDash([]);
+  const dot=(x,z,label,color)=>{g.fillStyle=color;g.beginPath();g.arc(px(x),py(z),6,0,Math.PI*2);g.fill();g.strokeStyle="#061b2a";g.lineWidth=2;g.stroke();g.fillStyle="#e5f7ff";g.font="bold 11px Arial";g.fillText(label,px(x)+9,py(z)-8);};
+  dot(0,-1800,"SKBD · MAIN","#ffd46b");dot(regionalX,regionalZ,"REGIONAL","#70e8ff");
+  dot(2250,-2250,"COAST TOWN","#7bdb9b");dot(-2550,1350,"HILL TOWN","#7bdb9b");dot(1250,-3050,"SOUTH TOWN","#7bdb9b");dot(-3150,-650,"WEST TOWN","#7bdb9b");
+  g.save();g.translate(px(s.x),py(s.z));g.rotate(-s.psi);g.shadowColor="#55eaff";g.shadowBlur=12;g.fillStyle="#fff";g.beginPath();g.moveTo(0,-12);g.lineTo(7,8);g.lineTo(0,4);g.lineTo(-7,8);g.closePath();g.fill();g.restore();
 }
 function start(sc) {
   if (mode === "flight") restarts++;
