@@ -5836,6 +5836,13 @@ function initial(sc) {
     ay: 0,
     az: 0,
     load: 1,
+    // Generic narrow-body reference airframe. Replace with validated type-specific data
+    // when a licensed aircraft flight-model dataset is available.
+    mass: 63000,
+    inertia: { ix: 4.1e6, iy: 8.5e6, iz: 1.15e7 },
+    bodyP: 0,
+    bodyQ: 0,
+    bodyR: 0,
   };
   return a;
 }
@@ -5950,7 +5957,7 @@ function step(dt) {
   air.set(a.vx - a.wt, a.vy - upwind, a.vz - a.head);
   let v = air.length(),
     rho = Math.exp(-a.y / 9400),
-    q = (0.5 * 1.225 * rho * v * v * 122.6) / 63000,
+    q = (0.5 * 1.225 * rho * v * v * 122.6) / a.mass,
     forward = air.dot(F),
     alpha = Math.atan2(-air.dot(U), Math.max(6, forward)),
     beta = Math.asin(cl(air.dot(R) / Math.max(8, v), -1, 1));
@@ -6059,31 +6066,67 @@ function step(dt) {
     if (Math.abs(a.bank) > 67 * D && Math.sign(turnCmd) === Math.sign(a.bank))
       turnCmd = 0;
   }
-  // Pilot/autopilot commands position powered surfaces; airflow sets their authority.
+  // Surface actuators have finite response rates. The surfaces generate aerodynamic
+  // moments; they do not directly command aircraft attitude.
   a.elevCmd = cl(pitchCmd / 0.12, -1, 1);
   a.ailCmd = cl(turnCmd / rollRateLimit, -1, 1);
   a.rudCmd = rud;
   a.elevator = approach(a.elevator || 0, a.elevCmd, dt * 2.6);
   a.aileron = approach(a.aileron || 0, a.ailCmd, dt * 3.4);
   a.rudderSurface = approach(a.rudderSurface || 0, a.rudCmd, dt * 2.2);
-  const elevatorMoment = a.elevator * 0.12 * authority;
-  const aileronMoment = a.aileron * rollRateLimit * authority;
-  a.pr += ((elevatorMoment - a.pr) * 5.2 - alpha * 0.018 + gust * 0.013) * dt;
-  a.br += ((aileronMoment - a.br) * 5.2 + gust * 0.028) * dt;
-  a.pitch = cl(
-    a.pitch + a.pr * dt,
-    a.ground ? 0 : -0.52,
-    a.ground ? 0.196 : 0.52,
-  );
-  a.bank = cl(a.bank + a.br * dt, -0.96, 0.96);
-  let asymmetric = (a.power[0] - a.power[1]) * 0.15;
-  let yaw = a.ground
-    ? a.rudderSurface * cl(a.gs * 0.075, 0, 0.52) + asymmetric * 0.15
-    : (9.81 * Math.tan(a.bank)) / Math.max(35, v) +
-      a.rudderSurface * 0.21 * authority - beta * 0.9 + asymmetric -
-      a.aileron * 0.035 * authority;
-  a.yr += (yaw - a.yr) * dt * 4;
-  a.psi = wrap(a.psi + a.yr * dt);
+
+  // 3-axis rigid-body rotational dynamics (body rates p/q/r, SI units).
+  // q is dynamic pressure * wing area / mass; multiplying by mass*length/I
+  // converts nondimensional aerodynamic moment coefficients into angular accel.
+  const Vsafe = Math.max(18, v);
+  const pHat = a.bodyP * 35.8 / (2 * Vsafe);
+  const qHat = a.bodyQ * 4.2 / (2 * Vsafe);
+  const rHat = a.bodyR * 35.8 / (2 * Vsafe);
+  const Cl = -0.08 * beta - 0.48 * pHat - 0.12 * rHat +
+    0.085 * a.aileron - 0.018 * a.rudderSurface;
+  const Cm = -0.78 * (alpha - trim) - 8.2 * qHat +
+    1.05 * a.elevator;
+  const Cn = 0.18 * beta - 0.24 * rHat + 0.035 * pHat +
+    0.055 * a.rudderSurface - 0.025 * a.aileron;
+
+  const Ix = a.inertia.ix, Iy = a.inertia.iy, Iz = a.inertia.iz;
+  const L = q * a.mass * 35.8 * Cl;
+  const M = q * a.mass * 4.2 * Cm;
+  const N = q * a.mass * 35.8 * Cn;
+  const pDot = ((Iy - Iz) * a.bodyQ * a.bodyR + L) / Ix;
+  const qDot = ((Iz - Ix) * a.bodyR * a.bodyP + M) / Iy;
+  const rDot = ((Ix - Iy) * a.bodyP * a.bodyQ + N) / Iz;
+
+  a.bodyP += pDot * dt + gust * 0.002 * dt;
+  a.bodyQ += qDot * dt + gust * 0.001 * dt;
+  a.bodyR += rDot * dt;
+  if (a.ground) {
+    // On wheels, constrain roll/pitch rates; directional control comes from nose-wheel
+    // steering and tyre forces rather than airborne rudder aerodynamics.
+    a.bodyP *= Math.exp(-dt * 8);
+    a.bodyQ *= Math.exp(-dt * 9);
+    a.bodyR = a.rudderSurface * cl(a.gs * 0.075, 0, 0.52) +
+      (a.power[0] - a.power[1]) * 0.022;
+  }
+  a.bodyP = cl(a.bodyP, -1.2, 1.2);
+  a.bodyQ = cl(a.bodyQ, -0.7, 0.7);
+  a.bodyR = cl(a.bodyR, -0.55, 0.55);
+
+  // Convert body angular rates to Euler attitude rates (3-2-1 convention).
+  const sinPhi = Math.sin(a.bank), cosPhi = Math.cos(a.bank);
+  const cosTheta = Math.max(0.2, Math.cos(a.pitch));
+  const tanTheta = Math.tan(a.pitch);
+  const bankRate = a.bodyP + (a.bodyQ * sinPhi + a.bodyR * cosPhi) * tanTheta;
+  const pitchRate = a.bodyQ * cosPhi - a.bodyR * sinPhi;
+  const headingRate = (a.bodyQ * sinPhi + a.bodyR * cosPhi) / cosTheta;
+  a.br = bankRate;
+  a.pr = pitchRate;
+  a.yr = headingRate;
+  a.pitch = cl(a.pitch + pitchRate * dt,
+    a.ground ? 0 : -0.52, a.ground ? 0.196 : 0.52);
+  a.bank = cl(a.bank + bankRate * dt, -0.96, 0.96);
+  a.psi = wrap(a.psi + headingRate * dt);
+  const asymmetric = (a.power[0] - a.power[1]) * 0.15;
   a.ax = cl(a.br / 0.54 + turnCmd * 0.48, -1, 1);
   a.ay = cl(a.pr / 0.21 + pitchCmd, -1, 1);
   a.az = rud;
@@ -6101,7 +6144,7 @@ function step(dt) {
   let contact = 3.31 + 1.96 * Math.sin(a.pitch);
   if (a.ground) {
     let speed = Math.max(0, a.vx * sin - a.vz * cos),
-      rollRes = 0.014 * Math.max(1, 9.81 - acc.y * 0.1) + 4.8 * a.brake;
+      rollRes = 9.81 * (0.018 + 0.32 * a.brake);
     speed = Math.max(0, speed + (acc.x * sin - acc.z * cos - rollRes) * dt);
     a.vx = speed * sin;
     a.vz = -speed * cos;
