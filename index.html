@@ -4320,7 +4320,7 @@ void main() {
 
 		}`};var Zm={OrbitControls:Wh,EffectComposer:qh,RenderPass:Yh,UnrealBloomPass:Xr,OutputPass:Zh,ShaderPass:Wr,FXAAShader:Ym};Object.assign(globalThis,Zm,{THREE:Object.freeze({...nf,...Zm})});})();
 </script>
-<script>
+
 "use strict";
 const $ = (id) => document.getElementById(id),
   T = THREE,
@@ -4414,6 +4414,11 @@ const scenarios = [
     "Flaps limited to configuration 1. Fly a faster approach.",
     "Find the lights in coastal haze.",
   ];
+const keralaAirports = [
+  {code:"CCJ",name:"Calicut International",city:"Kozhikode",x:-1450,z:-9300,length:2600,heading:0},
+  {code:"COK",name:"Cochin International",city:"Kochi",x:0,z:-1800,length:3600,heading:0},
+  {code:"TRV",name:"Trivandrum International",city:"Thiruvananthapuram",x:-1150,z:6900,length:3000,heading:0},
+];
 const choices = [
     ["Airbus A320"],
     scenarios,
@@ -4426,6 +4431,8 @@ const choices = [
       "Morning haze",
     ],
     ["Sunrise", "Day", "Sunset", "Night"],
+    keralaAirports.map(a=>a.name+" ("+a.code+")"),
+    keralaAirports.map(a=>a.name+" ("+a.code+")"),
   ],
   views = [
     "Captain",
@@ -4439,12 +4446,12 @@ const choices = [
   ];
 function menuLabels() {
   let html = "";
-  ["Aircraft", "Scenario", "Weather", "Time of day"].forEach(
+  ["Aircraft", "Scenario", "Weather", "Time of day", "Departure", "Destination"].forEach(
     (q, i) =>
       (html += `<button class="pick" id="pick${i}">${icon(["plane", "fly", "cloud", "sun"][i])}<span><small>${q}</small><b>${choices[i][selected[i]]}</b></span>${icon("right")}</button>`),
   );
   put("choices", html);
-  for (let i = 0; i < 4; i++) click("pick" + i, () => pick(i));
+  for (let i = 0; i < choices.length; i++) click("pick" + i, () => pick(i));
   put("audio", icon(sound ? "sound" : "mute"));
   put("settings", icon("gear"));
   put("start", icon("fly") + "Start flight" + icon("arrow"));
@@ -5148,30 +5155,26 @@ const ocean = mesh(
 );
 ocean.rotation.x = -PI / 2;
 ocean.position.y = -9;
+// Continuous Kerala peninsula: Arabian Sea west, coastal plain, midlands,
+// foothills and the Western Ghats forming the eastern spine.
 function height(x, z) {
-  let a = x + 1700,
-    b = z + 1700,
-    dist = Math.hypot(a, b * 0.7),
-    coast =
-      4750 +
-      490 * Math.sin(z * 0.0015) +
-      710 * Math.cos(x * 0.00135) +
-      460 * Math.sin(x * 0.0023 + z * 0.0015);
-  let peaks =
-    0.52 +
-    0.18 * Math.sin(x * 0.002 + Math.cos(z * 0.003)) +
-    0.15 * Math.cos(z * 0.003) +
-    0.09 * Math.cos(x * 0.008 + z * 0.005) +
-    0.06 * Math.sin(z * 0.015 - x * 0.004);
-  let island = Math.min(
-    (coast - dist) * 0.39,
-    cl((-x - 1100) / 3300) * 1250 * peaks + cl((x - 1200) / 1800) * 160 * peaks,
-  );
-  let range =
-    Math.max(0, 1 - Math.abs(dist - 11800) / 4200) * 2850 * peaks - 130;
-  return Math.max(-120, island, range);
+  if (x > -650 && x < 650 && z > -3900 && z < 350) return 0;
+  const ns=cl((z+10800)/19500);
+  const centre=-1180+260*Math.sin(ns*Math.PI*1.25)+95*Math.sin(z*.0011);
+  const halfWidth=2450+520*Math.sin(ns*Math.PI)+160*Math.cos(z*.0008);
+  const cross=(x-centre)/halfWidth, edge=1-Math.abs(cross);
+  const endFade=Math.min(cl((z+11900)/850),cl((9300-z)/850));
+  if(edge<=0||endFade<=0)return -65;
+  const inland=cl((cross+.42)/1.18);
+  const coast=7+24*Math.max(0,Math.sin(z*.0017+x*.0007));
+  const midland=85+175*Math.pow(inland,1.7);
+  const noise=.72+.17*Math.sin(z*.0019+x*.0011)+.11*Math.cos(z*.0037-x*.0016);
+  const ghats=Math.exp(-Math.pow((cross-.73)/.24,2))*(760+760*noise);
+  const foothills=Math.exp(-Math.pow((cross-.34)/.27,2))*(95+145*noise);
+  const shore=cl(edge*2.8)*(1+.045*Math.sin(z*.00135)+.025*Math.sin(z*.0031+x*.0008));
+  return Math.max(-65,(coast+midland+ghats+foothills)*shore*endFade);
 }
-const landGeo = new T.PlaneGeometry(35000, 35000, 224, 224);
+const landGeo = new T.PlaneGeometry(12500, 24000, 144, 256);
 landGeo.rotateX(-PI / 2);
 const lp = landGeo.attributes.position,
   lc = [];
@@ -5207,8 +5210,8 @@ const suburb = group(world),
   trees = group(world),
   treeGeo = new T.ConeGeometry(1, 1, 5);
 for (let i = 0; i < 2400; i++) {
-  let x = rand() * 6700 - 4200,
-    z = rand() * 8100 - 5550,
+  let x = rand() * 7200 - 4700,
+    z = rand() * 19800 - 10800,
     y = height(x, z);
   if (y < 0 || (x > -920 && x < 430 && z < 460 && z > -3900)) continue;
   if (i % 3) {
@@ -5396,6 +5399,39 @@ bb(0x858f98, regionalX + 205, regionalY + 3, regionalZ + 110, 180, 6, 240, 0, re
 bb(0x23394b, regionalX + 205, regionalY + 10, regionalZ + 110, 145, 9, 155, 0, regionalAirport);
 bb(0x5c7889, regionalX + 205, regionalY + 18, regionalZ + 110, 42, 7, 42, 0, regionalAirport);
 bb(0x9eb3bd, regionalX + 205, regionalY + 25, regionalZ + 110, 48, 2, 48, 0, regionalAirport);
+
+const keralaAirportGroups=[];
+function buildKeralaAirport(a){
+ if(a.code==="COK")return;
+ const g=group(world),y=height(a.x,a.z),half=a.length/2;keralaAirportGroups.push(g);
+ bb(0x303b47,a.x,y+.13,a.z,58,.26,a.length,0,g);
+ bb(0x7f898d,a.x+92,y+.09,a.z,17,.18,a.length-120,0,g);
+ bb(0x414b55,a.x+48,y+.10,a.z,18,.20,a.length-150,0,g);
+ for(const end of [-1,1]){
+  const ez=a.z+end*(half-28);
+  for(let n=-5;n<=5;n++)bb(0xf2f1e7,a.x+n*3.2,y+.29,ez-end*35,1.9,.05,42,0,g);
+  bb(0xf3c84f,a.x,y+.30,ez-end*95,2.2,.05,84,0,g);
+  for(let k=0;k<16;k++)bb(0xe7f4ff,a.x+37,y+.55,a.z+end*(half-40-k*28),.7,.7,.7,0,g);
+ }
+ for(let k=-5;k<=5;k++)bb(0xf7f7ee,a.x,y+.29,a.z+k*105,1.1,.04,24,0,g);
+ bb(0x4b555c,a.x+78,y+.12,a.z+half*.20,24,.24,half*.45,0,g);
+ bb(0x4b555c,a.x+175,y+.12,a.z+half*.20,235,.24,250,0,g);
+ bb(0x89959b,a.x+225,y+3,a.z+half*.20,220,6,125,0,g);
+ bb(0x9baab1,a.x+235,y+15,a.z+half*.20,170,24,58,0,g);
+ bb(0x284b60,a.x+235,y+16,a.z+half*.20-30,150,17,3,0,g);
+ bb(0x657b88,a.x+235,y+28,a.z+half*.20,174,3,62,0,g);
+ for(let k=-2;k<=2;k++){
+  bb(0x536b78,a.x+235+k*28,y+5,a.z+half*.20+78,17,10,54,0,g);
+  bb(0x7e8d91,a.x+235+k*36,y+6,a.z+half*.20+155,25,12,35,0,g);
+ }
+ for(let k=0;k<3;k++){const hx=a.x+400+k*95,hz=a.z+half*.20+35;bb(0x778892,hx,y+13,hz,72,26,58,0,g);bb(0x344c5a,hx,y+10,hz-30,58,17,2,0,g);}
+ bb(0x3e4a50,a.x+245,y+.18,a.z+half*.20+260,340,.36,38,0,g);
+ for(let k=0;k<18;k++)bb(0xe6e9e5,a.x+95+k*17,y+.34,a.z+half*.20+260,1.1,.04,20,0,g);
+ bb(0x3f5158,a.x+220,y+.12,a.z+half*.20+315,460,.24,24,0,g);
+ for(const end of [-1,1])for(let k=1;k<=8;k++)bb(0xe8e5cf,a.x,y+.6,a.z+end*(half+k*38),2.2,.7,2.2,0,g);
+}
+keralaAirports.forEach(buildKeralaAirport);
+
 // Airfield markings, lights and infrastructure
 const asphalt = 0x414954,
   concrete = 0x899299,
@@ -5689,17 +5725,19 @@ function initial(sc) {
     f = final ? (fast ? 0.36 : 1) : cruise ? 0 : 0.36,
     cmd = final ? (fast ? 0.275 : 0.354) : cruise ? 0.37 : 0,
     n = 0.21 + cmd * 0.79;
+  const departure=keralaAirports[selected[4]===undefined?1:selected[4]];
+  const spawnZ=departure.z+(stand?760:cruise?4200:final?2850:departure.length*.39);
   let a = {
     sc,
-    x: stand ? -355 : cruise ? 1450 : 0,
-    y: alt,
-    z: stand ? -170 : cruise ? 5000 : final ? 2940 : -69,
+    x: departure.x+(stand?110:cruise?900:0),
+    y: height(departure.x,spawnZ)+alt,
+    z: spawnZ,
     vx: 0,
     vy: final ? -(vel - head) * 0.0524 : 0,
     vz: final ? -Math.sqrt(vel * vel - wind * wind) + head : cruise ? -144 : 0,
     pitch: final ? (fast ? 0.081 : 0.047) : cruise ? 0.0358 : 0,
     bank: 0,
-    psi: stand ? PI / 2 : final ? -Math.asin(wind / vel) : 0,
+    psi: stand ? PI / 2 : final ? -Math.asin(wind / vel) : departure.heading,
     pr: 0,
     br: 0,
     yr: 0,
@@ -6951,7 +6989,7 @@ function dismiss() {
   show("modal", false);
 }
 function pick(i) {
-  let labs = ["Select aircraft", "Choose scenario", "Weather", "Time of day"];
+  let labs = ["Select aircraft", "Choose scenario", "Weather", "Time of day", "Departure airport", "Destination airport"];
   let names = choices[i];
   let desc = [
     [
@@ -6967,6 +7005,8 @@ function pick(i) {
       "Reduced visibility on final",
     ],
     [],
+    keralaAirports.map(a=>a.city+" · "+a.code+" · runway "+a.length+" m"),
+    keralaAirports.map(a=>a.city+" · "+a.code+" · planned arrival"),
   ][i];
   dialog(
     "pick",
@@ -7071,7 +7111,9 @@ function home() {
   mode = "menu";
   s = null;
   view = 0;
-  show("hud", false);\n  show("mapToggle", false);\n  show("mapPanel", false);
+  show("hud", false);
+  show("mapToggle", false);
+  show("mapPanel", false);
   show("menu", true);
   show("drawer", false);
   cg.clearRect(0, 0, W, H);
@@ -7081,17 +7123,24 @@ function home() {
 function drawRegionMap() {
   const cv = $("mapCanvas"), g = cv.getContext("2d");
   if (!cv || !g || !s) return;
-  const w=cv.width,h=cv.height, span=23000, cx=-500, cz=-3000;
+  const w=cv.width,h=cv.height, span=24500, cx=-1050, cz=-500;
   const px=x=>(x-cx)/span*w+w/2, py=z=>(z-cz)/span*h+h/2;
   g.clearRect(0,0,w,h);g.fillStyle="#061b2a";g.fillRect(0,0,w,h);
   g.strokeStyle="#24495a";g.lineWidth=1;
   for(let i=0;i<=10;i++){g.beginPath();g.moveTo(i*w/10,0);g.lineTo(i*w/10,h);g.stroke();g.beginPath();g.moveTo(0,i*h/10);g.lineTo(w,i*h/10);g.stroke();}
-  g.fillStyle="#174c43";g.beginPath();g.ellipse(px(-850),py(-950),w*.47,h*.46,-.18,0,Math.PI*2);g.fill();
+  g.fillStyle="#174c43";g.beginPath();g.moveTo(px(-1300),py(-10800));
+  g.bezierCurveTo(px(-3600),py(-8200),px(-3650),py(-3000),px(-3450),py(1200));
+  g.bezierCurveTo(px(-3350),py(5200),px(-3000),py(8500),px(-900),py(9300));
+  g.bezierCurveTo(px(900),py(7600),px(1550),py(3600),px(1450),py(-500));
+  g.bezierCurveTo(px(1650),py(-5000),px(1100),py(-8700),px(-1300),py(-10800));g.fill();
   g.strokeStyle="#d5bd7b";g.lineWidth=3;g.setLineDash([7,5]);
   const route=(a,b)=>{g.beginPath();g.moveTo(px(a[0]),py(a[1]));g.lineTo(px(b[0]),py(b[1]));g.stroke();};
   route([0,-1800],[2250,-2250]);route([0,-1800],[-2550,1350]);route([-2550,1350],[-3900,1450]);route([2250,-2250],[1250,-3050]);route([-2550,1350],[-3150,-650]);g.setLineDash([]);
   const dot=(x,z,label,color)=>{g.fillStyle=color;g.beginPath();g.arc(px(x),py(z),6,0,Math.PI*2);g.fill();g.strokeStyle="#061b2a";g.lineWidth=2;g.stroke();g.fillStyle="#e5f7ff";g.font="bold 11px Arial";g.fillText(label,px(x)+9,py(z)-8);};
-  dot(0,-1800,"KOCHI · SKBD","#ffd46b");dot(regionalX,regionalZ,"REGIONAL","#70e8ff");dot(kozhikodePos[0],kozhikodePos[1],"KOZHIKODE","#70e8ff");dot(kochiPos[0],kochiPos[1],"KOCHI","#ffd46b");dot(tvmPos[0],tvmPos[1],"THIRUVANANTHAPURAM","#70e8ff");
+  const dep=keralaAirports[selected[4]===undefined?1:selected[4]],dest=keralaAirports[selected[5]===undefined?0:selected[5]];
+  g.strokeStyle="#f5d47a";g.lineWidth=2.5;g.setLineDash([6,5]);g.beginPath();g.moveTo(px(dep.x),py(dep.z));g.lineTo(px(dest.x),py(dest.z));g.stroke();g.setLineDash([]);
+  keralaAirports.forEach((a,i)=>dot(a.x,a.z,a.code,i===selected[4]?"#ffd46b":i===selected[5]?"#78f0c1":"#70e8ff"));
+  dot(regionalX,regionalZ,"REGIONAL","#70e8ff");dot(kozhikodePos[0],kozhikodePos[1],"KOZHIKODE","#70e8ff");dot(kochiPos[0],kochiPos[1],"KOCHI","#ffd46b");dot(tvmPos[0],tvmPos[1],"THIRUVANANTHAPURAM","#70e8ff");
   dot(2250,-2250,"COAST TOWN","#7bdb9b");dot(-2550,1350,"HILL TOWN","#7bdb9b");dot(1250,-3050,"SOUTH TOWN","#7bdb9b");dot(-3150,-650,"WEST TOWN","#7bdb9b");
   g.save();g.translate(px(s.x),py(s.z));g.rotate(-s.psi);g.shadowColor="#55eaff";g.shadowBlur=12;g.fillStyle="#fff";g.beginPath();g.moveTo(0,-12);g.lineTo(7,8);g.lineTo(0,4);g.lineTo(-7,8);g.closePath();g.fill();g.restore();
 }
@@ -7100,7 +7149,9 @@ function start(sc) {
   mode = "flight";
   dismiss();
   show("menu", false);
-  show("hud", true);\n  show("mapToggle", true);\n  show("mapPanel", false);
+  show("hud", true);
+  show("mapToggle", true);
+  show("mapPanel", false);
   show("drawer", false);
   resetInput();
   audioInit();
@@ -7330,7 +7381,8 @@ function loop(now) {
         instruments();
         hudTimer = 0.03;
       }
-      dashboard();\n      if (!$("mapPanel").hidden) drawRegionMap();
+      dashboard();
+      if (!$("mapPanel").hidden) drawRegionMap();
     }
     render3D(dt, cl(accum / fixed));
   } else if (mode === "menu") {
@@ -7431,6 +7483,8 @@ window.__OPEN_GAME_TEST__ = {
 };
 environment();
 requestAnimationFrame(loop);
+
+loop);
 
 </script>
 <script>
