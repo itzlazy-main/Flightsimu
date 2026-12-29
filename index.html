@@ -5310,6 +5310,74 @@ worldRoad(0, -1800, -2550, 1350);
 worldRoad(2250, -2250, 1250, -3050, 18);
 worldRoad(-2550, 1350, -3150, -650, 18);
 worldRoad(-2550, 1350, -3900, 1450, 20);
+// KERALA REGIONAL EXPANSION — compressed north/south coastal flight corridor.
+// The state is represented at simulator scale, not 1:1 geographic scale.
+function keralaTown(name, cx, cz, seedScale = 1) {
+  const palette = [0xc8b99a, 0xb8c5bd, 0xd5c6a7, 0x9eafb2, 0xe0d4bd];
+  for (let ix = -5; ix <= 5; ix++) for (let iz = -4; iz <= 4; iz++) {
+    if (rand() < 0.17) continue;
+    const x = cx + ix * 112 + (rand() - 0.5) * 34;
+    const z = cz + iz * 112 + (rand() - 0.5) * 34;
+    const y = height(x, z);
+    if (y < -1) continue;
+    const h = (12 + rand() * 35) * seedScale;
+    const w = 35 + rand() * 32, d = 34 + rand() * 34;
+    bb(palette[Math.floor(rand() * palette.length)], x, y + h * 0.5, z, w, h, d, rand() * 0.18, suburb);
+    if (rand() > 0.66) bb(0x657b72, x, y + h + 1.2, z, w * 0.78, 2.4, d * 0.78, 0, suburb);
+  }
+  // Town centre and a small green civic square.
+  const cy = height(cx, cz);
+  bb(0x879b76, cx, cy + 0.45, cz, 190, 0.9, 170, 0, suburb);
+  bb(0x536d58, cx - 24, cy + 1.2, cz + 12, 34, 2.4, 34, 0, suburb);
+}
+function keralaRiver(ax, az, bx, bz, width = 68) {
+  const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+  const n = Math.max(8, Math.ceil(len / 180));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, x = ax + dx * t, z = az + dz * t;
+    const y = Math.max(-5, height(x, z)) + 0.7;
+    bb(0x287f9c, x, y, z, width, 0.8, len / n + 4, Math.atan2(dx, dz), suburb);
+  }
+}
+const kozhikodePos = [-1450, -9300], kochiPos = [-850, -3650], tvmPos = [-1150, 6900];
+keralaTown("KOZHIKODE", ...kozhikodePos, 1.05);
+keralaTown("KOCHI", ...kochiPos, 1.22);
+keralaTown("THIRUVANANTHAPURAM", ...tvmPos, 1.08);
+// Coastal highway and inland spine connect the three major Kerala urban areas.
+worldRoad(kozhikodePos[0], kozhikodePos[1], kochiPos[0], kochiPos[1], 30);
+worldRoad(kochiPos[0], kochiPos[1], tvmPos[0], tvmPos[1], 32);
+worldRoad(kozhikodePos[0] + 600, kozhikodePos[1] + 250, 1600, -7200, 22);
+worldRoad(kochiPos[0] + 650, kochiPos[1] + 300, 1650, 5200, 22);
+// Backwater / river corridors with raised road crossings.
+keralaRiver(-3400, -6100, 900, -5100, 95);
+keralaRiver(-3100, 1600, 1200, 2750, 82);
+keralaRiver(-2850, 5100, 700, 5750, 72);
+for (const [x, z, yaw] of [[-1100, -5550, 0.22], [-900, 2200, 0.28], [-950, 5450, 0.16]]) {
+  const y = height(x, z) + 8;
+  bb(0x68777d, x, y, z, 190, 13, 34, yaw, suburb);
+  bb(0xadb9b9, x, y + 7, z, 190, 1.4, 3, yaw, suburb);
+  for (let k = -3; k <= 3; k++) bb(0x46545b, x + k * 25, y + 2, z, 3, 4, 3, 0, suburb);
+}
+// Recognisable coastal silhouettes: Kozhikode lighthouse, Kochi harbour cranes,
+// and the Thiruvananthapuram hilltop landmark cluster.
+{
+  let x = -2250, z = -9650, y = height(x, z);
+  bb(0xe8e2cf, x, y + 27, z, 16, 54, 16, 0, suburb);
+  bb(0xd94d3e, x, y + 53, z, 22, 7, 22, 0, suburb);
+  bb(0xf4e7bd, x, y + 59, z, 12, 5, 12, 0, suburb);
+}
+for (let i = 0; i < 3; i++) {
+  const x = -200 + i * 95, z = -3850, y = height(x, z);
+  bb(0x596c75, x, y + 42, z, 7, 84, 7, 0, suburb);
+  bb(0x71818a, x + 23, y + 72, z, 5, 5, 105, 0.28, suburb);
+  bb(0x71818a, x + 23, y + 38, z, 5, 5, 105, -0.28, suburb);
+}
+{
+  const x = -1800, z = 7300, y = height(x, z);
+  bb(0xbba77d, x, y + 18, z, 66, 36, 66, 0, suburb);
+  bb(0x8c6d50, x, y + 40, z, 46, 10, 46, 0, suburb);
+  bb(0x8c6d50, x, y + 58, z, 22, 28, 22, 0, suburb);
+}
 // Secondary regional airport: compact runway, parallel taxiway, apron and terminal.
 const regionalAirport = group(world);
 const regionalX = -3900, regionalZ = 1450, regionalY = height(regionalX, regionalZ);
@@ -7013,7 +7081,7 @@ function home() {
 function drawRegionMap() {
   const cv = $("mapCanvas"), g = cv.getContext("2d");
   if (!cv || !g || !s) return;
-  const w=cv.width,h=cv.height, span=12500, cx=-500, cz=-500;
+  const w=cv.width,h=cv.height, span=23000, cx=-500, cz=-3000;
   const px=x=>(x-cx)/span*w+w/2, py=z=>(z-cz)/span*h+h/2;
   g.clearRect(0,0,w,h);g.fillStyle="#061b2a";g.fillRect(0,0,w,h);
   g.strokeStyle="#24495a";g.lineWidth=1;
@@ -7023,7 +7091,7 @@ function drawRegionMap() {
   const route=(a,b)=>{g.beginPath();g.moveTo(px(a[0]),py(a[1]));g.lineTo(px(b[0]),py(b[1]));g.stroke();};
   route([0,-1800],[2250,-2250]);route([0,-1800],[-2550,1350]);route([-2550,1350],[-3900,1450]);route([2250,-2250],[1250,-3050]);route([-2550,1350],[-3150,-650]);g.setLineDash([]);
   const dot=(x,z,label,color)=>{g.fillStyle=color;g.beginPath();g.arc(px(x),py(z),6,0,Math.PI*2);g.fill();g.strokeStyle="#061b2a";g.lineWidth=2;g.stroke();g.fillStyle="#e5f7ff";g.font="bold 11px Arial";g.fillText(label,px(x)+9,py(z)-8);};
-  dot(0,-1800,"SKBD · MAIN","#ffd46b");dot(regionalX,regionalZ,"REGIONAL","#70e8ff");
+  dot(0,-1800,"KOCHI · SKBD","#ffd46b");dot(regionalX,regionalZ,"REGIONAL","#70e8ff");dot(kozhikodePos[0],kozhikodePos[1],"KOZHIKODE","#70e8ff");dot(kochiPos[0],kochiPos[1],"KOCHI","#ffd46b");dot(tvmPos[0],tvmPos[1],"THIRUVANANTHAPURAM","#70e8ff");
   dot(2250,-2250,"COAST TOWN","#7bdb9b");dot(-2550,1350,"HILL TOWN","#7bdb9b");dot(1250,-3050,"SOUTH TOWN","#7bdb9b");dot(-3150,-650,"WEST TOWN","#7bdb9b");
   g.save();g.translate(px(s.x),py(s.z));g.rotate(-s.psi);g.shadowColor="#55eaff";g.shadowBlur=12;g.fillStyle="#fff";g.beginPath();g.moveTo(0,-12);g.lineTo(7,8);g.lineTo(0,4);g.lineTo(-7,8);g.closePath();g.fill();g.restore();
 }
