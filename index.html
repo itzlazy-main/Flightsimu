@@ -5971,8 +5971,8 @@ function step(dt) {
     0.11 * a.sp +
     0.38 * stall +
     0.25 * beta * beta;
-  let turnCmd = rollIn * 0.39,
-    pitchCmd = pitchIn * 0.16,
+  let turnCmd = rollIn * 0.95 - a.bank * 1.75,
+    pitchCmd = pitchIn * 0.34 - a.pitch * 0.78,
     trim =
       (9.81 / Math.max(0.85, q * Math.max(0.48, Math.cos(a.bank))) -
         0.28 -
@@ -6015,14 +6015,14 @@ function step(dt) {
     if (a.pitch > 0.41 && pitchCmd > 0) pitchCmd = 0;
     if (a.pitch < -0.66 && pitchCmd < 0) pitchCmd = 0;
   }
-  a.pr += ((pitchCmd * authority - a.pr) * 4.08 + gust * 0.013) * dt;
-  a.br += ((turnCmd * authority - a.br) * 3.45 + gust * 0.044) * dt;
+  a.pr += ((pitchCmd * authority - a.pr) * 5.2 + gust * 0.013) * dt;
+  a.br += ((turnCmd * authority - a.br) * 5.2 + gust * 0.028) * dt;
   a.pitch = cl(
     a.pitch + a.pr * dt,
-    a.ground ? 0 : -1.22,
-    a.ground ? 0.196 : 1.22,
+    a.ground ? 0 : -0.52,
+    a.ground ? 0.196 : 0.52,
   );
-  a.bank = cl(a.bank + a.br * dt, -1.42, 1.42);
+  a.bank = cl(a.bank + a.br * dt, -0.96, 0.96);
   let asymmetric = (a.power[0] - a.power[1]) * 0.15;
   let yaw = a.ground
     ? rud * cl(a.gs * 0.075, 0, 0.52) +
@@ -7292,7 +7292,7 @@ function move(e) {
       const axis = (v) => {
         const raw = cl(v, -1, 1);
         const dead = Math.abs(raw) < 0.055 ? 0 : Math.sign(raw) * (Math.abs(raw) - 0.055) / 0.945;
-        return Math.sign(dead) * (0.28 * Math.abs(dead) + 0.72 * Math.pow(Math.abs(dead), 3));
+        return Math.sign(dead) * (0.58 * Math.abs(dead) + 0.42 * Math.pow(Math.abs(dead), 3));
       };
       input.x = axis((x - 0.5) * 2.05);
       input.y = axis((y - 0.5) * 2.05);
