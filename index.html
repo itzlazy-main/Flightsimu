@@ -6105,8 +6105,11 @@ function step(dt) {
     // steering and tyre forces rather than airborne rudder aerodynamics.
     a.bodyP *= Math.exp(-dt * 8);
     a.bodyQ *= Math.exp(-dt * 9);
-    a.bodyR = a.rudderSurface * cl(a.gs * 0.075, 0, 0.52) +
-      (a.power[0] - a.power[1]) * 0.022;
+    // Nose-wheel steering authority fades with speed; rudder pedals are not
+    // allowed to produce an unrealistic high-speed ground pirouette.
+    const steerAngle = a.rudderSurface * 0.45 * cl((28 - a.gs) / 22, 0, 1);
+    a.bodyR = cl(a.gs * Math.tan(steerAngle) / 15 +
+      (a.power[0] - a.power[1]) * 0.012, -0.32, 0.32);
   }
   a.bodyP = cl(a.bodyP, -1.2, 1.2);
   a.bodyQ = cl(a.bodyQ, -0.7, 0.7);
