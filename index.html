@@ -5166,7 +5166,7 @@ function height(x, z) {
   const centre=-1180+260*Math.sin(ns*Math.PI*1.25)+95*Math.sin(z*.0011);
   const halfWidth=2450+520*Math.sin(ns*Math.PI)+160*Math.cos(z*.0008);
   const cross=(x-centre)/halfWidth, edge=1-Math.abs(cross);
-  const endFade=Math.min(cl((z+11900)/850),cl((9300-z)/850));
+  const endFade=Math.min(cl((z+11900)/850),cl((11000-z)/850));
   if(edge<=0||endFade<=0)return -65;
   const inland=cl((cross+.42)/1.18);
   const coast=7+24*Math.max(0,Math.sin(z*.0017+x*.0007));
@@ -5765,7 +5765,7 @@ function initial(sc) {
   let a = {
     sc,
     x: spawnX,
-    y: height(spawnX,spawnZ)+alt,
+    y: height(cruise?spawnX:field.x,cruise?spawnZ:field.z)+alt,
     z: spawnZ,
     vx: 0,
     vy: final ? -(vel - head) * 0.0524 : 0,
