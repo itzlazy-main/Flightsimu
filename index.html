@@ -5211,6 +5211,53 @@ for (let i = 0; i < 2400; i++) {
     );
   }
 }
+// Procedural coastal settlements: two distinct town centres beyond the airfield.
+const townZones = [
+  { x: 2250, z: -2250, radius: 620, seed: 9137 },
+  { x: -2550, z: 1350, radius: 570, seed: 4271 },
+];
+for (const town of townZones) {
+  let state = town.seed;
+  const rnd = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  // Green central square and a low-rise street grid.
+  const gy = height(town.x, town.z);
+  bb(0x42694c, town.x, gy + 0.7, town.z, 150, 1.4, 150, 0, suburb);
+  for (let road = -2; road <= 2; road++) {
+    const offset = road * 210;
+    const yx = height(town.x + offset, town.z);
+    const yz = height(town.x, town.z + offset);
+    bb(0x555b5b, town.x + offset, yx + 0.35, town.z, 13, 0.7, 1120, 0, suburb);
+    bb(0x555b5b, town.x, yz + 0.35, town.z + offset, 1120, 0.7, 13, 0, suburb);
+  }
+  for (let ix = -5; ix <= 5; ix++) {
+    for (let iz = -5; iz <= 5; iz++) {
+      if (Math.abs(ix) % 4 === 0 || Math.abs(iz) % 4 === 0) continue;
+      const x = town.x + ix * 100 + (rnd() - 0.5) * 34;
+      const z = town.z + iz * 100 + (rnd() - 0.5) * 34;
+      const y = height(x, z);
+      if (y < 2 || (x > -920 && x < 430 && z < 460 && z > -3900)) continue;
+      const w = 24 + rnd() * 34, d = 24 + rnd() * 34;
+      const h = 9 + Math.pow(rnd(), 1.7) * 54;
+      const palette = [0xb9b5a7, 0xc9c2ae, 0x9faeb0, 0xd1c7b2, 0x858f91];
+      batch(suburb, cube, palette[Math.floor(rnd() * palette.length)],
+        x, y + h * 0.5, z, w, h, d, (rnd() - 0.5) * 0.12);
+        // Rooftop block gives the town a more varied silhouette.
+      if (h > 34 && rnd() > 0.45)
+        batch(suburb, cube, 0x6f7778, x, y + h + 2, z, w * 0.35, 4, d * 0.35);
+    }
+  }
+  // A recognisable taller civic / commercial centre.
+  for (let tower = 0; tower < 5; tower++) {
+    const x = town.x + (tower - 2) * 72;
+    const z = town.z - 85 + (tower % 2) * 55;
+    const y = height(x, z), h = 72 + rnd() * 58;
+    batch(suburb, cube, tower % 2 ? 0x78898c : 0xa7aaa4,
+      x, y + h * 0.5, z, 34 + rnd() * 12, h, 34 + rnd() * 12);
+  }
+}
 for (let i = 0; i < 7; i++)
   bb(0x666967, 600 + i * 120, 0.1, -1450, 7, 0.13, 4900, 0, suburb);
 // Airfield markings, lights and infrastructure
