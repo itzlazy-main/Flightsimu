@@ -4381,7 +4381,7 @@ let mode = "menu",
   W = 0,
   H = 0,
   ratio = 1,
-  selected = [0, 0, 1, 1],
+  selected = [0, 0, 1, 1, 1, 0],
   s = null,
   brightness = 0.96,
   diagnosing = false;
@@ -5361,6 +5361,35 @@ for (const [x, z, yaw] of [[-1100, -5550, 0.22], [-900, 2200, 0.28], [-950, 5450
   bb(0x68777d, x, y, z, 190, 13, 34, yaw, suburb);
   bb(0xadb9b9, x, y + 7, z, 190, 1.4, 3, yaw, suburb);
   for (let k = -3; k <= 3; k++) bb(0x46545b, x + k * 25, y + 2, z, 3, 4, 3, 0, suburb);
+}
+
+function keralaRiverPath(points,width=72){
+  for(let i=0;i<points.length-1;i++)
+    keralaRiver(points[i][0],points[i][1],points[i+1][0],points[i+1][1],width);
+}
+// Named west-flowing river corridors, descending from the Ghats to the coast.
+keralaRiverPath([[2200,-9900],[900,-9650],[-450,-9500],[-2450,-9250],[-3550,-8900]],78); // Chaliyar
+keralaRiverPath([[2300,-6500],[850,-6150],[-650,-5900],[-2750,-5650],[-3700,-5350]],92); // Bharathapuzha
+keralaRiverPath([[2250,-3300],[900,-3020],[-350,-2850],[-1850,-2650],[-3450,-2350]],105); // Periyar
+keralaRiverPath([[2200,2500],[950,2820],[-500,3050],[-2500,3320],[-3550,3650]],82); // Pamba
+keralaRiverPath([[1900,6200],[450,6500],[-1050,6750],[-3000,7100]],72); // Kallada
+// Inland expressway, coastal highway links and cross-valley connector roads.
+worldRoad(-2550,-10100,-2700,8500,24);
+worldRoad(1450,-10100,1250,8500,20);
+worldRoad(1750,-5600,-2750,-5050,22);
+worldRoad(1300,1200,-2550,1800,20);
+// Raised bridges with deck, parapets and piers at river/highway crossings.
+for(const [x,z,yaw,len] of [
+  [-1150,-9150,.20,230],[-1050,-5550,.16,250],[-900,-2450,.22,270],
+  [-850,3150,.18,230],[-950,6850,.14,210],[-1250,5450,.12,220]
+]){
+  const y=height(x,z)+9;
+  bb(0x68777d,x,y,z,len,14,38,yaw,suburb);
+  bb(0xb8c3c4,x,y+7.4,z,len,1.5,3,yaw,suburb);
+  for(let k=-4;k<=4;k++){
+    bb(0x46545b,x+k*len/9,y+2.5,z-15,3,5,3,yaw,suburb);
+    bb(0x46545b,x+k*len/9,y+2.5,z+15,3,5,3,yaw,suburb);
+  }
 }
 // Recognisable coastal silhouettes: Kozhikode lighthouse, Kochi harbour cranes,
 // and the Thiruvananthapuram hilltop landmark cluster.
