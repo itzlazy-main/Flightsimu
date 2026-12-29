@@ -5778,6 +5778,12 @@ function initial(sc) {
     pr: 0,
     br: 0,
     yr: 0,
+    elevator: 0,
+    aileron: 0,
+    rudderSurface: 0,
+    elevCmd: 0,
+    ailCmd: 0,
+    rudCmd: 0,
     wind,
     head,
     gust: 0,
@@ -5899,6 +5905,21 @@ function step(dt) {
     rud = cl(input.r + down("KeyE") - down("KeyQ"), -1, 1),
     brake = input.b || keys.KeyB,
     reversing = input.rev || keys.KeyR;
+  // Optional USB/Bluetooth gamepad: left stick = roll/pitch, right-stick X = yaw.
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const pad = pads && Array.from(pads).find((p) => p && p.connected && p.axes && p.axes.length >= 2);
+  if (pad) {
+    const shape = (v, dead = 0.07) => {
+      const m = Math.abs(v);
+      if (m <= dead) return 0;
+      const n = cl((m - dead) / (1 - dead));
+      return Math.sign(v) * (0.7 * n + 0.3 * n * n * n);
+    };
+    const gx = shape(pad.axes[0]), gy = shape(pad.axes[1]);
+    if (Math.abs(gx) > Math.abs(rollIn)) rollIn = gx;
+    if (Math.abs(gy) > Math.abs(pitchIn)) pitchIn = gy;
+    if (pad.axes.length >= 3) { const gr = shape(pad.axes[2]); if (Math.abs(gr) > Math.abs(rud)) rud = gr; }
+  }
   if (keys.ShiftLeft || keys.ShiftRight) a.thr = cl(a.thr + dt * 0.33);
   if (keys.ControlLeft || keys.ControlRight) a.thr = cl(a.thr - dt * 0.33);
   if (
@@ -6014,7 +6035,8 @@ function step(dt) {
     );
     pitchCmd = cl((targetPitch - a.pitch) * 1.16, -0.1, 0.1);
   }
-  let authority = cl(v / 65, 0.13, 1);
+  // Dynamic-pressure-based control effectiveness: softer at low speed, firmer as airflow increases.
+  let authority = cl((v / 72) ** 2, 0.12, 1.15);
   if (a.ground) {
     // Ground law: direct, speed-dependent steering and rotation response.
     turnCmd = -a.bank * 4;
@@ -6036,8 +6058,17 @@ function step(dt) {
     if (Math.abs(a.bank) > 67 * D && Math.sign(turnCmd) === Math.sign(a.bank))
       turnCmd = 0;
   }
-  a.pr += ((pitchCmd * authority - a.pr) * 5.2 + gust * 0.013) * dt;
-  a.br += ((turnCmd * authority - a.br) * 5.2 + gust * 0.028) * dt;
+  // Pilot/autopilot commands position powered surfaces; airflow sets their authority.
+  a.elevCmd = cl(pitchCmd / 0.12, -1, 1);
+  a.ailCmd = cl(turnCmd / rollRateLimit, -1, 1);
+  a.rudCmd = rud;
+  a.elevator = approach(a.elevator || 0, a.elevCmd, dt * 2.6);
+  a.aileron = approach(a.aileron || 0, a.ailCmd, dt * 3.4);
+  a.rudderSurface = approach(a.rudderSurface || 0, a.rudCmd, dt * 2.2);
+  const elevatorMoment = a.elevator * 0.12 * authority;
+  const aileronMoment = a.aileron * rollRateLimit * authority;
+  a.pr += ((elevatorMoment - a.pr) * 5.2 - alpha * 0.018 + gust * 0.013) * dt;
+  a.br += ((aileronMoment - a.br) * 5.2 + gust * 0.028) * dt;
   a.pitch = cl(
     a.pitch + a.pr * dt,
     a.ground ? 0 : -0.52,
@@ -6046,12 +6077,10 @@ function step(dt) {
   a.bank = cl(a.bank + a.br * dt, -0.96, 0.96);
   let asymmetric = (a.power[0] - a.power[1]) * 0.15;
   let yaw = a.ground
-    ? rud * cl(a.gs * 0.075, 0, 0.52) +
-      asymmetric * 0.15
+    ? a.rudderSurface * cl(a.gs * 0.075, 0, 0.52) + asymmetric * 0.15
     : (9.81 * Math.tan(a.bank)) / Math.max(35, v) +
-      rud * 0.21 +
-      beta * 1.35 +
-      asymmetric;
+      a.rudderSurface * 0.21 * authority - beta * 0.9 + asymmetric -
+      a.aileron * 0.035 * authority;
   a.yr += (yaw - a.yr) * dt * 4;
   a.psi = wrap(a.psi + a.yr * dt);
   a.ax = cl(a.br / 0.54 + turnCmd * 0.48, -1, 1);
@@ -7108,7 +7137,7 @@ function settings() {
   dialog(
     "settings",
     "Settings",
-    `<div class="setting">Graphics<select id="preset">${["Low", "Medium", "High"].map((q, i) => `<option ${i === quality ? "selected" : ""}>${q}</option>`).join("")}</select></div><div class="setting">Adaptive resolution<button id="adapt" class="glass">${adaptive ? "On" : "Off"}</button></div><div class="setting">Aircraft sound<button id="soundBtn" class="glass">${sound ? "On" : "Off"}</button></div><h3>Flight controls</h3><p>Pull the stick down to raise the nose. Center it to hold pitch. Bank to turn, then roll level. Drag the right lever for thrust. Use the rudder strip to steer on the ground.</p><p>Take off with flaps 1 and full thrust. Rotate near 145 kt. On approach aim for two red and two white lights, flaps FULL and 140 kt. Flare at 30 ft. Idle, deploy spoilers, hold reverse and brake after touchdown.</p><p>Tap Systems to set AP targets. Green modes are selected. AP 1 engages them in flight. Thrust remains manual.</p><h3>Keyboard</h3><p>W/S pitch · A/D roll · Q/E rudder · Shift/Ctrl thrust · G gear · F/V flaps · X spoilers · B brake · R reverse · P autopilot · C camera · Esc pause</p><p>SKBD is a local flight region with a 22.6 km radius. Simulated airliner behavior is for recreational use.</p>`,
+    `<div class="setting">Graphics<select id="preset">${["Low", "Medium", "High"].map((q, i) => `<option ${i === quality ? "selected" : ""}>${q}</option>`).join("")}</select></div><div class="setting">Adaptive resolution<button id="adapt" class="glass">${adaptive ? "On" : "Off"}</button></div><div class="setting">Aircraft sound<button id="soundBtn" class="glass">${sound ? "On" : "Off"}</button></div><h3>Flight controls</h3><p>Pull the stick down to raise the nose; push forward to lower it. Left/right commands roll through the ailerons. Use rudder to coordinate turns and steer on the runway. Controls become more effective as airspeed increases. A connected gamepad can use left-stick X/Y for roll/pitch and right-stick X for rudder.</p><p>Take off with flaps 1 and full thrust. Rotate near 145 kt. On approach aim for two red and two white lights, flaps FULL and 140 kt. Flare at 30 ft. Idle, deploy spoilers, hold reverse and brake after touchdown.</p><p>Tap Systems to set AP targets. Green modes are selected. AP 1 engages them in flight. Thrust remains manual.</p><h3>Keyboard</h3><p>W/S pitch · A/D roll · Q/E rudder · Shift/Ctrl thrust · G gear · F/V flaps · X spoilers · B brake · R reverse · P autopilot · C camera · Esc pause</p><p>SKBD is a local flight region with a 22.6 km radius. Simulated airliner behavior is for recreational use.</p>`,
     () => (mode === "menu" ? dismiss() : pause()),
   );
   $("preset").onchange = (e) => {
