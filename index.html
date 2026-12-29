@@ -5838,7 +5838,7 @@ function step(dt) {
   a.bank = cl(a.bank + a.br * dt, -1.42, 1.42);
   let asymmetric = (a.power[0] - a.power[1]) * 0.15;
   let yaw = a.ground
-    ? rud * cl(a.gs * 0.088, 0, cl(4.55 / Math.max(a.gs, 1), 0.052, 0.5)) +
+    ? rud * cl(a.gs * 0.075, 0, 0.52) +
       asymmetric * 0.15
     : (9.81 * Math.tan(a.bank)) / Math.max(35, v) +
       rud * 0.21 +
@@ -7215,7 +7215,7 @@ function loop(now) {
         instruments();
         hudTimer = 0.03;
       }
-      dashboard();\n      if (!$("mapPanel").hidden && hudTimer <= 0.001) drawRegionMap();
+      dashboard();\n      if (!$("mapPanel").hidden) drawRegionMap();
     }
     render3D(dt, cl(accum / fixed));
   } else if (mode === "menu") {
