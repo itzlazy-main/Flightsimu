@@ -1,0 +1,32 @@
+{
+  "artifactMode": "studio-game-bundle-mvp",
+  "entry": "index.html",
+  "files": [
+    {
+      "path": "index.html",
+      "contentType": "text/html; charset=utf-8",
+      "role": "entry"
+    },
+    {
+      "path": "manifest.json",
+      "contentType": "application/json; charset=utf-8",
+      "role": "metadata"
+    },
+    {
+      "path": "README.md",
+      "contentType": "text/markdown; charset=utf-8",
+      "role": "readme"
+    }
+  ],
+  "generator": {
+    "product": "OpenGame Studio",
+    "mode": "game_bundle",
+    "provider": "fastclaw",
+    "model": "agent-record"
+  },
+  "run": {
+    "id": "ugb_49f10f48be3afc3cd643b9e0f31c08e53cea5834054b5240",
+    "prompt": "I confirm the latest GameBrief.v1 in this Session. Build the approved playable prototype now.",
+    "createdAt": "2026-12-29T09:28:02.079Z"
+  }
+}
