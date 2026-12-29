@@ -5995,7 +5995,13 @@ function step(dt) {
       (target - a.eng[j]) *
       (1 - Math.exp(-dt * (target > a.eng[j] ? 0.76 : 1.05)));
     a.power[j] = Math.max(0, a.eng[j] ** 2 - 0.04) * 1.042;
-    thrust += a.power[j] * 1.917 * Math.pow(rho, 0.72) * (1 - a.rev * 1.47);
+    // Approximate two-engine high-bypass turbofan thrust lapse. Each engine
+    // is calibrated to roughly 126 kN static sea-level maximum; density and
+    // Mach reduce available thrust as altitude and speed increase.
+    const densityLapse = Math.pow(rho / 1.225, 0.72);
+    const ramLapse = cl(1 - 0.22 * mach, 0.58, 1);
+    const reverseFactor = 1 - a.rev * 1.47;
+    thrust += a.power[j] * (126000 / a.mass) * densityLapse * ramLapse * reverseFactor;
   }
   // Finite-wing lift model: linear attached-flow lift, a rounded stall
   // break, and a decaying post-stall lift branch. Coefficients are generic
@@ -6118,7 +6124,11 @@ function step(dt) {
   const N = q * a.mass * 35.8 * Cn;
   const pDot = ((Iy - Iz) * a.bodyQ * a.bodyR + L) / Ix;
   const qDot = ((Iz - Ix) * a.bodyR * a.bodyP + M) / Iy;
-  const rDot = ((Ix - Iy) * a.bodyP * a.bodyQ + N) / Iz;
+  // Engines are mounted outboard of the centreline; unequal thrust
+  // therefore creates a real yawing moment, especially after an engine failure.
+  const engineYawMoment = (a.power[0] - a.power[1]) *
+    (126000 * Math.pow(rho / 1.225, 0.72) * 5.45);
+  const rDot = ((Ix - Iy) * a.bodyP * a.bodyQ + N + engineYawMoment) / Iz;
 
   a.bodyP += pDot * dt + gust * 0.002 * dt;
   a.bodyQ += qDot * dt + gust * 0.001 * dt;
