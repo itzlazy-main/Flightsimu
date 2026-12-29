@@ -7657,6 +7657,25 @@ function flightChecks() {
       altitude: (s.y + 9) * FT,
       reason: s.dead,
     };
+    out.atmosphereAndAerodynamics = {
+      densityKgM3: s.density,
+      mach: s.mach,
+      angleOfAttackDeg: s.aoa / D,
+      liftLoadFactor: s.load,
+      finite: [s.density, s.mach, s.aoa, s.load].every(Number.isFinite),
+    };
+    // Engine-out response probe: the failed engine must create asymmetric
+    // thrust and a finite yaw response instead of silently behaving normally.
+    init(10);
+    s.thr = 0.72;
+    run(6);
+    out.engineOut = {
+      failedEnginePower: s.power[0],
+      liveEnginePower: s.power[1],
+      yawRate: s.bodyR,
+      heading: hd(s.psi),
+      finite: [s.power[0], s.power[1], s.bodyR, s.psi].every(Number.isFinite),
+    };
     init(3);
     run(75, () => {
       if (s.y < 12) {
