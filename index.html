@@ -6,6 +6,12 @@
 #modal{z-index:5;background:#020e20a8;display:grid;place-items:center;font-size:clamp(14px,min(1.6vw,2.5vh),20px)}article{background:linear-gradient(140deg,#132f49,#08182c);border:1px solid #98cded4a;box-shadow:0 25px 70px #0007;border-radius:1.15em;width:min(93%,29em);max-height:92vh;overflow:auto;touch-action:pan-y;padding:1.4em}article *{touch-action:pan-y}article h2{font-size:1.45em;margin:0;letter-spacing:-.03em}article h3{margin:1.5em 0 .6em;text-transform:uppercase;color:#8fdbf2;font-size:.76em;letter-spacing:.12em}article header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1em}article p{font-size:.92em;color:#c3d7ea;line-height:1.55;margin:.9em 0}article .glass{min-height:2.8em;padding:.6em .9em;font-weight:bold}article .opt{width:100%;justify-content:space-between;padding:.8em .6em;border-bottom:1px solid #b6d3e522;text-align:left}article .opt:hover{background:#58d8ff19}.opt.sel{color:#7fe6ff;background:#58d8ff12}.opt span{display:block}.opt small{display:block;line-height:1.4;color:#a9c8db;margin-top:.28em}.setting{display:flex;align-items:center;justify-content:space-between;gap:.5em;padding:.6em 0;border-bottom:1px solid #9cdafa21}.setting select{padding:.55em;border-radius:.5em;background:#234363}.setting input{accent-color:#52e0ff;width:44%}article .cta{margin-top:1em}article .row>*{flex:1}.grid{display:grid;grid-template-columns:1fr 1fr;gap:.6em;margin-top:.9em}.score{font-size:2.7em;color:#79e9ff;font-weight:bold}#rotate{display:none}#drawer{position:absolute;pointer-events:auto;right:1.7%;top:11%;border-radius:1em;background:#091e34f7;border:1px solid #7294ae;padding:1em;width:25em;max-width:49vw;max-height:84vh;overflow:auto;touch-action:pan-y}#drawer *{touch-action:pan-y}#drawer button{min-height:2.9em}#drawer .row button{flex:1}#drawer p{font-size:.85em;color:#b2c7da;line-height:1.35}#drawer input{accent-color:#6eefff}#drawer h3{margin:.1em 0 .8em}#drawer .grid{margin:.65em 0}.aprow{margin:.6em 0;display:flex;align-items:center;gap:.5em}.aprow button{flex:1}.aprow b{min-width:5.4em;text-align:center}#drawer .close{float:right;min-height:2em}#drawer .setting{padding:.25em 0}
 @media(max-height:520px){#menu{font-size:clamp(10px,2.8vh,14px)}.setup{width:30vw;top:55%}.pick{padding:.75em 1em}.locnum{bottom:3.8%}.head{top:4.5%}.over{margin-bottom:1em}.bar{top:1%}#hud{font-size:clamp(9px,2.5vh,13px)}.tele{gap:.55em}.leftset{top:22%}.leftset button{min-height:2em}.location{font-size:1.1em}#guide{top:12%}}
 @media(orientation:portrait){#rotate{display:grid;place-items:center;position:absolute;inset:0;background:#071b2ef7;z-index:9;text-align:center;padding:15%;font-weight:600;line-height:1.7}#rotate svg{display:block;margin:0 auto 1em;width:3em;height:3em;color:#77e5ff}}
+
+#mapToggle{position:absolute;right:1.2%;top:13%;z-index:4;padding:.65em .9em;border:1px solid #7deaff66;border-radius:9px;background:#071b2ddd;color:#b9f5ff;font-weight:800;letter-spacing:.08em}
+#mapPanel{position:absolute;z-index:4;right:1.2%;top:19%;width:min(34vw,310px);height:min(34vw,310px);min-width:190px;min-height:190px;border:1px solid #7deaff88;border-radius:12px;background:#061624ed;box-shadow:0 12px 36px #0009;padding:8px}
+#mapCanvas{width:100%;height:calc(100% - 23px);display:block}
+#mapPanel strong{font:700 10px Arial;letter-spacing:.16em;color:#8feeff}
+@media(max-width:700px){#mapToggle{top:15%;right:2%}#mapPanel{width:44vw;height:44vw;right:2%;top:22%}}
 </style></head><body>
 <canvas id="game"></canvas><canvas id="panel"></canvas>
 <section id="menu" class="fill"><div class="head row"><div class="brand"><svg viewBox="0 0 60 46"><path d="M1 38 50 3 59 3 40 41 28 41 44 17 13 38Z M13 43 34 30 25 43Z"/></svg>SKYBOUND</div><div class="tools"><button class="tool" id="audio" aria-label="Audio"></button><button class="tool" id="settings" aria-label="Settings"></button></div></div>
@@ -13,7 +19,7 @@
 <section id="hud" class="fill" hidden><div class="bar"><div class="row"><button id="pause" class="glass" aria-label="Pause"></button><button id="viewBtn" class="glass"></button></div><div class="tele" id="tele"></div><button class="glass" id="sysBtn"></button></div><div id="guide"></div><div id="alarm" hidden></div><div class="apflag" id="flag"></div><div class="leftset"><button id="gear" class="glass"></button><div class="glass flap"><button id="fm">−</button><b id="flabel">FLAPS<br>1</b><button id="fp">+</button></div></div>
 <div id="stick" class="axis"><div class="nub"></div></div><div id="rud" class="axis">◀<div class="nub">RUD</div>▶</div><div id="thr" class="axis"><small>THR</small><div class="track"><div id="thfill"></div><div id="lever">0%</div></div><small>IDLE</small></div>
 <div class="rightset"><button class="glass" id="spl">SPLR • OFF</button><button class="glass" id="rev">REV</button><button class="glass" id="brake">BRAKE</button></div><aside id="drawer" hidden></aside></section>
-<section id="modal" class="fill" hidden><article id="dialog"></article></section><div id="rotate"><div><svg viewBox="0 0 30 30"><rect x="3" y="9" width="24" height="15" rx="2"/><path d="M7 5Q16 -1 23 5m-1 -4 1 4-4 1"/></svg>Rotate your device to landscape<br>to fly SKYBOUND</div></div>
+<button id="mapToggle" hidden>MAP</button><div id="mapPanel" hidden><strong>REGION MAP · SKBD</strong><canvas id="mapCanvas" width="400" height="360"></canvas></div><section id="modal" class="fill" hidden><article id="dialog"></article></section><div id="rotate"><div><svg viewBox="0 0 30 30"><rect x="3" y="9" width="24" height="15" rx="2"/><path d="M7 5Q16 -1 23 5m-1 -4 1 4-4 1"/></svg>Rotate your device to landscape<br>to fly SKYBOUND</div></div>
 <script data-opengame-engine="three-0.180.0" data-sha256="5db4a7a822813107a9c76c1b923fc952f576975864d1b1f6e60bcaa8c259ce23">"use strict";(()=>{var eg=Object.defineProperty;var ng=(s,t)=>{for(var e in t)eg(s,e,{get:t[e],enumerable:!0})};var nf={};ng(nf,{ACESFilmicToneMapping:()=>Fo,AddEquation:()=>si,AddOperation:()=>gd,AdditiveAnimationBlendMode:()=>Uh,AdditiveBlending:()=>Rr,AgXToneMapping:()=>Bo,AlphaFormat:()=>Ih,AlwaysCompare:()=>Pd,AlwaysDepth:()=>Ao,AlwaysStencilFunc:()=>_c,AmbientLight:()=>mo,AnimationAction:()=>Eo,AnimationClip:()=>Li,AnimationLoader:()=>Fc,AnimationMixer:()=>Jc,AnimationObjectGroup:()=>Zc,AnimationUtils:()=>Nc,ArcCurve:()=>Ua,ArrayCamera:()=>So,ArrowHelper:()=>xh,AttachedBindMode:()=>gc,Audio:()=>bo,AudioAnalyser:()=>Yc,AudioContext:()=>Ar,AudioListener:()=>Xc,AudioLoader:()=>Gc,AxesHelper:()=>vh,BackSide:()=>Ve,BasicDepthPacking:()=>Md,BasicShadowMap:()=>Mp,BatchedMesh:()=>wa,Bone:()=>ar,BooleanKeyframeTrack:()=>Vn,Box2:()=>rh,Box3:()=>Ae,Box3Helper:()=>gh,BoxGeometry:()=>wi,BoxHelper:()=>mh,BufferAttribute:()=>ie,BufferGeometry:()=>kt,BufferGeometryLoader:()=>Mo,ByteType:()=>Ah,Cache:()=>Cn,Camera:()=>ss,CameraHelper:()=>ph,CanvasTexture:()=>Lc,CapsuleGeometry:()=>Pa,CatmullRomCurve3:()=>Na,CineonToneMapping:()=>No,CircleGeometry:()=>Ia,ClampToEdgeWrapping:()=>ln,Clock:()=>fs,Color:()=>ft,ColorKeyframeTrack:()=>Tr,ColorManagement:()=>Zt,CompressedArrayTexture:()=>Ic,CompressedCubeTexture:()=>Dc,CompressedTexture:()=>os,CompressedTextureLoader:()=>Oc,ConeGeometry:()=>ur,ConstantAlphaFactor:()=>fd,ConstantColorFactor:()=>ud,Controls:()=>Cr,CubeCamera:()=>ma,CubeReflectionMapping:()=>Wn,CubeRefractionMapping:()=>ui,CubeTexture:()=>Ai,CubeTextureLoader:()=>Bc,CubeUVReflectionMapping:()=>ms,CubicBezierCurve:()=>dr,CubicBezierCurve3:()=>Fa,CubicInterpolant:()=>ao,CullFaceBack:()=>Sh,CullFaceFront:()=>Ju,CullFaceFrontBack:()=>yp,CullFaceNone:()=>Zu,Curve:()=>tn,CurvePath:()=>Ba,CustomBlending:()=>$u,CustomToneMapping:()=>Oo,CylinderGeometry:()=>hr,Cylindrical:()=>ih,Data3DTexture:()=>ns,DataArrayTexture:()=>es,DataTexture:()=>hn,DataTextureLoader:()=>zc,DataUtils:()=>yc,DecrementStencilOp:()=>Np,DecrementWrapStencilOp:()=>Op,DefaultLoadingManager:()=>Od,DepthFormat:()=>ji,DepthStencilFormat:()=>vs,DepthTexture:()=>lr,DetachedBindMode:()=>_d,DirectionalLight:()=>po,DirectionalLightHelper:()=>fh,DiscreteInterpolant:()=>oo,DodecahedronGeometry:()=>Da,DoubleSide:()=>Ln,DstAlphaFactor:()=>ad,DstColorFactor:()=>ld,DynamicCopyUsage:()=>jp,DynamicDrawUsage:()=>qp,DynamicReadUsage:()=>Jp,EdgesGeometry:()=>La,EllipseCurve:()=>ls,EqualCompare:()=>wd,EqualDepth:()=>Ro,EqualStencilFunc:()=>Vp,EquirectangularReflectionMapping:()=>Ir,EquirectangularRefractionMapping:()=>Dr,Euler:()=>Qe,EventDispatcher:()=>un,ExternalTexture:()=>cr,ExtrudeGeometry:()=>Ha,FileLoader:()=>yn,Float16BufferAttribute:()=>wc,Float32BufferAttribute:()=>vt,FloatType:()=>Ye,Fog:()=>xa,FogExp2:()=>_a,FramebufferTexture:()=>Pc,FrontSide:()=>kn,Frustum:()=>ai,FrustumArray:()=>Ea,GLBufferAttribute:()=>th,GLSL1:()=>tm,GLSL3:()=>Fh,GreaterCompare:()=>Ad,GreaterDepth:()=>Io,GreaterEqualCompare:()=>Rd,GreaterEqualDepth:()=>Po,GreaterEqualStencilFunc:()=>Xp,GreaterStencilFunc:()=>Gp,GridHelper:()=>uh,Group:()=>ni,HalfFloatType:()=>pn,HemisphereLight:()=>co,HemisphereLightHelper:()=>hh,IcosahedronGeometry:()=>Ga,ImageBitmapLoader:()=>Hc,ImageLoader:()=>Ui,ImageUtils:()=>pa,IncrementStencilOp:()=>Up,IncrementWrapStencilOp:()=>Fp,InstancedBufferAttribute:()=>ri,InstancedBufferGeometry:()=>yo,InstancedInterleavedBuffer:()=>Qc,InstancedMesh:()=>Ta,Int16BufferAttribute:()=>Tc,Int32BufferAttribute:()=>Ec,Int8BufferAttribute:()=>Mc,IntType:()=>Vo,InterleavedBuffer:()=>as,InterleavedBufferAttribute:()=>Ci,Interpolant:()=>Ri,InterpolateDiscrete:()=>Ks,InterpolateLinear:()=>fa,InterpolateSmooth:()=>oa,InterpolationSamplingMode:()=>im,InterpolationSamplingType:()=>nm,InvertStencilOp:()=>Bp,KeepStencilOp:()=>yi,KeyframeTrack:()=>Ze,LOD:()=>Ma,LatheGeometry:()=>Wa,Layers:()=>is,LessCompare:()=>Ed,LessDepth:()=>Co,LessEqualCompare:()=>Nh,LessEqualDepth:()=>Ti,LessEqualStencilFunc:()=>Hp,LessStencilFunc:()=>kp,Light:()=>In,LightProbe:()=>xo,Line:()=>Pn,Line3:()=>ah,LineBasicMaterial:()=>Ne,LineCurve:()=>fr,LineCurve3:()=>Oa,LineDashedMaterial:()=>ro,LineLoop:()=>Aa,LineSegments:()=>fn,LinearFilter:()=>Te,LinearInterpolant:()=>br,LinearMipMapLinearFilter:()=>Ep,LinearMipMapNearestFilter:()=>Tp,LinearMipmapLinearFilter:()=>Un,LinearMipmapNearestFilter:()=>Lr,LinearSRGBColorSpace:()=>Ei,LinearToneMapping:()=>Lo,LinearTransfer:()=>js,Loader:()=>Fe,LoaderUtils:()=>wr,LoadingManager:()=>Er,LoopOnce:()=>xd,LoopPingPong:()=>yd,LoopRepeat:()=>vd,MOUSE:()=>ci,Material:()=>Re,MaterialLoader:()=>vo,MathUtils:()=>Oh,Matrix2:()=>sh,Matrix3:()=>Vt,Matrix4:()=>Ot,MaxEquation:()=>ed,Mesh:()=>fe,MeshBasicMaterial:()=>dn,MeshDepthMaterial:()=>Mr,MeshDistanceMaterial:()=>Sr,MeshLambertMaterial:()=>io,MeshMatcapMaterial:()=>so,MeshNormalMaterial:()=>no,MeshPhongMaterial:()=>to,MeshPhysicalMaterial:()=>Qa,MeshStandardMaterial:()=>yr,MeshToonMaterial:()=>eo,MinEquation:()=>td,MirroredRepeatWrapping:()=>Js,MixOperation:()=>md,MultiplyBlending:()=>Eh,MultiplyOperation:()=>Pr,NearestFilter:()=>Ue,NearestMipMapLinearFilter:()=>bp,NearestMipMapNearestFilter:()=>Sp,NearestMipmapLinearFilter:()=>gs,NearestMipmapNearestFilter:()=>wh,NeutralToneMapping:()=>zo,NeverCompare:()=>Td,NeverDepth:()=>wo,NeverStencilFunc:()=>zp,NoBlending:()=>Mn,NoColorSpace:()=>qn,NoToneMapping:()=>Gn,NormalAnimationBlendMode:()=>Ml,NormalBlending:()=>bi,NotEqualCompare:()=>Cd,NotEqualDepth:()=>Do,NotEqualStencilFunc:()=>Wp,NumberKeyframeTrack:()=>Pi,Object3D:()=>ne,ObjectLoader:()=>Vc,ObjectSpaceNormalMap:()=>bd,OctahedronGeometry:()=>xr,OneFactor:()=>id,OneMinusConstantAlphaFactor:()=>pd,OneMinusConstantColorFactor:()=>dd,OneMinusDstAlphaFactor:()=>od,OneMinusDstColorFactor:()=>cd,OneMinusSrcAlphaFactor:()=>da,OneMinusSrcColorFactor:()=>rd,OrthographicCamera:()=>li,PCFShadowMap:()=>bh,PCFSoftShadowMap:()=>Ku,PMREMGenerator:()=>bl,Path:()=>cs,PerspectiveCamera:()=>be,Plane:()=>on,PlaneGeometry:()=>us,PlaneHelper:()=>_h,PointLight:()=>fo,PointLightHelper:()=>ch,Points:()=>Ca,PointsMaterial:()=>or,PolarGridHelper:()=>dh,PolyhedronGeometry:()=>oi,PositionalAudio:()=>qc,PropertyBinding:()=>re,PropertyMixer:()=>To,QuadraticBezierCurve:()=>pr,QuadraticBezierCurve3:()=>mr,Quaternion:()=>Ee,QuaternionKeyframeTrack:()=>Ii,QuaternionLinearInterpolant:()=>lo,RED_GREEN_RGTC2_Format:()=>vl,RED_RGTC1_Format:()=>_l,REVISION:()=>Yu,RGBADepthPacking:()=>Sd,RGBAFormat:()=>ke,RGBAIntegerFormat:()=>qo,RGBA_ASTC_10x10_Format:()=>ul,RGBA_ASTC_10x5_Format:()=>ll,RGBA_ASTC_10x6_Format:()=>cl,RGBA_ASTC_10x8_Format:()=>hl,RGBA_ASTC_12x10_Format:()=>dl,RGBA_ASTC_12x12_Format:()=>fl,RGBA_ASTC_4x4_Format:()=>tl,RGBA_ASTC_5x4_Format:()=>el,RGBA_ASTC_5x5_Format:()=>nl,RGBA_ASTC_6x5_Format:()=>il,RGBA_ASTC_6x6_Format:()=>sl,RGBA_ASTC_8x5_Format:()=>rl,RGBA_ASTC_8x6_Format:()=>al,RGBA_ASTC_8x8_Format:()=>ol,RGBA_BPTC_Format:()=>pl,RGBA_ETC2_EAC_Format:()=>Qo,RGBA_PVRTC_2BPPV1_Format:()=>Ko,RGBA_PVRTC_4BPPV1_Format:()=>Jo,RGBA_S3TC_DXT1_Format:()=>Fr,RGBA_S3TC_DXT3_Format:()=>Or,RGBA_S3TC_DXT5_Format:()=>Br,RGBDepthPacking:()=>Pp,RGBFormat:()=>Dh,RGBIntegerFormat:()=>wp,RGB_BPTC_SIGNED_Format:()=>ml,RGB_BPTC_UNSIGNED_Format:()=>gl,RGB_ETC1_Format:()=>$o,RGB_ETC2_Format:()=>jo,RGB_PVRTC_2BPPV1_Format:()=>Zo,RGB_PVRTC_4BPPV1_Format:()=>Yo,RGB_S3TC_DXT1_Format:()=>Nr,RGDepthPacking:()=>Ip,RGFormat:()=>Lh,RGIntegerFormat:()=>Xo,RawShaderMaterial:()=>ds,Ray:()=>Rn,Raycaster:()=>eh,RectAreaLight:()=>go,RedFormat:()=>Wo,RedIntegerFormat:()=>Ur,ReinhardToneMapping:()=>Uo,RenderTarget:()=>nr,RenderTarget3D:()=>Kc,RepeatWrapping:()=>Zs,ReplaceStencilOp:()=>Lp,ReverseSubtractEquation:()=>Qu,RingGeometry:()=>Xa,SIGNED_RED_GREEN_RGTC2_Format:()=>yl,SIGNED_RED_RGTC1_Format:()=>xl,SRGBColorSpace:()=>Xe,SRGBTransfer:()=>ee,Scene:()=>va,ShaderChunk:()=>Yt,ShaderLib:()=>Nn,ShaderMaterial:()=>ve,ShadowMaterial:()=>ja,Shape:()=>zn,ShapeGeometry:()=>qa,ShapePath:()=>yh,ShapeUtils:()=>vn,ShortType:()=>Ch,Skeleton:()=>ba,SkeletonHelper:()=>lh,SkinnedMesh:()=>Sa,Source:()=>An,Sphere:()=>we,SphereGeometry:()=>vr,Spherical:()=>ps,SphericalHarmonics3:()=>_o,SplineCurve:()=>gr,SpotLight:()=>uo,SpotLightHelper:()=>oh,Sprite:()=>ya,SpriteMaterial:()=>rr,SrcAlphaFactor:()=>ua,SrcAlphaSaturateFactor:()=>hd,SrcColorFactor:()=>sd,StaticCopyUsage:()=>$p,StaticDrawUsage:()=>Qs,StaticReadUsage:()=>Zp,StereoCamera:()=>Wc,StreamCopyUsage:()=>Qp,StreamDrawUsage:()=>Yp,StreamReadUsage:()=>Kp,StringKeyframeTrack:()=>Hn,SubtractEquation:()=>ju,SubtractiveBlending:()=>Th,TOUCH:()=>hi,TangentSpaceNormalMap:()=>di,TetrahedronGeometry:()=>Ya,Texture:()=>Me,TextureLoader:()=>kc,TextureUtils:()=>Mh,Timer:()=>nh,TimestampQuery:()=>em,TorusGeometry:()=>Za,TorusKnotGeometry:()=>Ja,Triangle:()=>wn,TriangleFanDrawMode:()=>Rp,TriangleStripDrawMode:()=>Cp,TrianglesDrawMode:()=>Ap,TubeGeometry:()=>Ka,UVMapping:()=>ko,Uint16BufferAttribute:()=>ir,Uint32BufferAttribute:()=>sr,Uint8BufferAttribute:()=>Sc,Uint8ClampedBufferAttribute:()=>bc,Uniform:()=>$c,UniformsGroup:()=>jc,UniformsLib:()=>pt,UniformsUtils:()=>Yn,UnsignedByteType:()=>Sn,UnsignedInt101111Type:()=>Ph,UnsignedInt248Type:()=>xs,UnsignedInt5999Type:()=>Rh,UnsignedIntType:()=>Xn,UnsignedShort4444Type:()=>Ho,UnsignedShort5551Type:()=>Go,UnsignedShortType:()=>_s,VSMShadowMap:()=>Dn,Vector2:()=>V,Vector3:()=>w,Vector4:()=>jt,VectorKeyframeTrack:()=>Di,VideoFrameTexture:()=>Rc,VideoTexture:()=>Ra,WebGL3DRenderTarget:()=>vc,WebGLArrayRenderTarget:()=>xc,WebGLCoordinateSystem:()=>je,WebGLCubeRenderTarget:()=>ga,WebGLRenderTarget:()=>Ce,WebGLRenderer:()=>tf,WebGLUtils:()=>Hm,WebGPUCoordinateSystem:()=>Qi,WebXRController:()=>rs,WireframeGeometry:()=>$a,WrapAroundEnding:()=>$s,ZeroCurvatureEnding:()=>Mi,ZeroFactor:()=>nd,ZeroSlopeEnding:()=>Si,ZeroStencilOp:()=>Dp,createCanvasElement:()=>Ld});/**
  * @license
  * Copyright 2010-2025 Three.js Authors
@@ -5260,6 +5266,24 @@ for (const town of townZones) {
 }
 for (let i = 0; i < 7; i++)
   bb(0x666967, 600 + i * 120, 0.1, -1450, 7, 0.13, 4900, 0, suburb);
+// Secondary regional airport: compact runway, parallel taxiway, apron and terminal.
+const regionalAirport = group(world);
+const regionalX = -3900, regionalZ = 1450, regionalY = height(regionalX, regionalZ);
+bb(0x343d49, regionalX, regionalY + 0.12, regionalZ, 54, 0.24, 1480, 0, regionalAirport);
+bb(0x7d898e, regionalX + 95, regionalY + 0.08, regionalZ + 35, 15, 0.16, 1350, 0, regionalAirport);
+bb(0x414954, regionalX + 48, regionalY + 0.09, regionalZ + 35, 18, 0.18, 1320, 0, regionalAirport);
+for (let end of [-1, 1]) {
+  const ez = regionalZ + end * 720;
+  for (let n = -5; n <= 5; n++)
+    bb(0xf4f5e9, regionalX + n * 3.1, regionalY + 0.27, ez - end * 42, 1.8, 0.05, 48, 0, regionalAirport);
+  bb(0xf4c84d, regionalX, regionalY + 0.28, ez - end * 105, 2, 0.05, 95, 0, regionalAirport);
+}
+for (let zoff of [-500, -250, 0, 250, 500])
+  bb(0xf4f5e9, regionalX, regionalY + 0.27, regionalZ + zoff, 1.1, 0.04, 26, 0, regionalAirport);
+bb(0x858f98, regionalX + 205, regionalY + 3, regionalZ + 110, 180, 6, 240, 0, regionalAirport);
+bb(0x23394b, regionalX + 205, regionalY + 10, regionalZ + 110, 145, 9, 155, 0, regionalAirport);
+bb(0x5c7889, regionalX + 205, regionalY + 18, regionalZ + 110, 42, 7, 42, 0, regionalAirport);
+bb(0x9eb3bd, regionalX + 205, regionalY + 25, regionalZ + 110, 48, 2, 48, 0, regionalAirport);
 // Airfield markings, lights and infrastructure
 const asphalt = 0x414954,
   concrete = 0x899299,
@@ -6935,19 +6959,33 @@ function home() {
   mode = "menu";
   s = null;
   view = 0;
-  show("hud", false);
+  show("hud", false);\n  show("mapToggle", false);\n  show("mapPanel", false);
   show("menu", true);
   show("drawer", false);
   cg.clearRect(0, 0, W, H);
   environment();
   menuLabels();
 }
+function drawRegionMap() {
+  const cv = $("mapCanvas"), g = cv.getContext("2d");
+  if (!cv || !g || !s) return;
+  const w=cv.width,h=cv.height, span=10500, cx=0, cz=-900;
+  const px=x=>(x-cx)/span*w+w/2, py=z=>(z-cz)/span*h+h/2;
+  g.clearRect(0,0,w,h); g.fillStyle="#09283a";g.fillRect(0,0,w,h);
+  g.strokeStyle="#285367";g.lineWidth=1;
+  for(let i=0;i<=10;i++){g.beginPath();g.moveTo(i*w/10,0);g.lineTo(i*w/10,h);g.stroke();g.beginPath();g.moveTo(0,i*h/10);g.lineTo(w,i*h/10);g.stroke();}
+  g.fillStyle="#1c594b";g.beginPath();g.ellipse(px(-1500),py(-1300),w*.39,h*.43,0,0,Math.PI*2);g.fill();
+  const dot=(x,z,label,color)=>{g.fillStyle=color;g.beginPath();g.arc(px(x),py(z),5,0,Math.PI*2);g.fill();g.fillStyle="#dff8ff";g.font="11px Arial";g.fillText(label,px(x)+8,py(z)-7)};
+  dot(0,-1800,"SKBD · MAIN","#ffd46b");dot(regionalX,regionalZ,"EAST REGIONAL","#70e8ff");
+  dot(2250,-2250,"COASTAL TOWN","#7bdb9b");dot(-2550,1350,"HILL TOWN","#7bdb9b");
+  g.save();g.translate(px(s.x),py(s.z));g.rotate(-s.psi);g.fillStyle="#ffffff";g.beginPath();g.moveTo(0,-10);g.lineTo(6,7);g.lineTo(0,4);g.lineTo(-6,7);g.closePath();g.fill();g.restore();
+}
 function start(sc) {
   if (mode === "flight") restarts++;
   mode = "flight";
   dismiss();
   show("menu", false);
-  show("hud", true);
+  show("hud", true);\n  show("mapToggle", true);\n  show("mapPanel", false);
   show("drawer", false);
   resetInput();
   audioInit();
@@ -6997,6 +7035,8 @@ click("fm", () => flapsStep(-1));
 click("spl", speedbrake);
 click("pause", pause);
 click("viewBtn", cameraMenu);
+click("mapToggle", () => { $("mapPanel").hidden = !$("mapPanel").hidden; if (!$("mapPanel").hidden) drawRegionMap(); });
+
 click("sysBtn", () => {
   show("drawer", $("drawer").hidden);
   drawer();
@@ -7175,7 +7215,7 @@ function loop(now) {
         instruments();
         hudTimer = 0.03;
       }
-      dashboard();
+      dashboard();\n      if (!$("mapPanel").hidden && hudTimer <= 0.001) drawRegionMap();
     }
     render3D(dt, cl(accum / fixed));
   } else if (mode === "menu") {
