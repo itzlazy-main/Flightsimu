@@ -37,7 +37,7 @@
 </style></head><body>
 <canvas id="game"></canvas><canvas id="panel"></canvas>
 <section id="menu" class="fill"><div class="head row"><div class="brand"><svg viewBox="0 0 60 46"><path d="M1 38 50 3 59 3 40 41 28 41 44 17 13 38Z M13 43 34 30 25 43Z"/></svg>SKYBOUND</div><div class="tools"><button class="tool" id="audio" aria-label="Audio"></button><button class="tool" id="settings" aria-label="Settings"></button></div></div>
-<div class="setup"><div class="over">FLIGHT SETUP</div><div class="list" id="choices"></div><button class="cta" id="start"></button></div><div class="location"><div class="row">SKBD &nbsp;/&nbsp; RWY 09</div><b>Skybound International</b></div><div class="locnum"><i></i> FLIGHT SIMULATOR</div></section>
+<div class="setup"><div class="over">FLIGHT SETUP</div><div class="list" id="choices"></div><button class="cta" id="start"></button></div><div class="location"><div class="row">KERALA AIR NETWORK &nbsp;/&nbsp; CCJ · COK · TRV</div><b>Choose a departure and destination</b></div><div class="locnum"><i></i> FLIGHT SIMULATOR</div></section>
 <section id="hud" class="fill" hidden><div class="bar"><div class="row"><button id="pause" class="glass" aria-label="Pause"></button><button id="viewBtn" class="glass"></button></div><div class="tele" id="tele"></div><button class="glass" id="sysBtn"></button></div><div id="guide"></div><div id="alarm" hidden></div><div class="apflag" id="flag"></div><div class="leftset"><button id="gear" class="glass"></button><div class="glass flap"><button id="fm">−</button><b id="flabel">FLAPS<br>1</b><button id="fp">+</button></div></div>
 <div id="stick" class="axis"><div class="nub"></div></div><div id="rud" class="axis">◀<div class="nub">RUD</div>▶</div><div id="thr" class="axis"><small>THR</small><div class="track"><div id="thfill"></div><div id="lever">0%</div></div><small>IDLE</small></div>
 <div class="rightset"><button class="glass" id="spl">SPLR • OFF</button><button class="glass" id="rev">REV</button><button class="glass" id="brake">BRAKE</button></div><aside id="drawer" hidden></aside></section>
@@ -4449,7 +4449,7 @@ function menuLabels() {
   let html = "";
   ["Aircraft", "Scenario", "Weather", "Time of day", "Departure", "Destination"].forEach(
     (q, i) =>
-      (html += `<button class="pick" id="pick${i}">${icon(["plane", "fly", "cloud", "sun"][i])}<span><small>${q}</small><b>${choices[i][selected[i]]}</b></span>${icon("right")}</button>`),
+      (html += `<button class="pick" id="pick${i}">${icon(["plane", "fly", "cloud", "sun", "fly", "fly"][i])}<span><small>${q}</small><b>${choices[i][selected[i]]}</b></span>${icon("right")}</button>`),
   );
   put("choices", html);
   for (let i = 0; i < choices.length; i++) click("pick" + i, () => pick(i));
