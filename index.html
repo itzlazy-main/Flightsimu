@@ -6462,8 +6462,11 @@ function nav() {
   let a = s,
     x = 111,
     y = 105,
-    brg = Math.atan2(-a.x, a.z + 300),
-    range = Math.hypot(a.x, a.z + 300),
+    destination = keralaAirports[selected[5] === undefined ? 0 : selected[5]],
+    dx = destination.x - a.x,
+    dz = destination.z - a.z,
+    brg = Math.atan2(dx, -dz),
+    range = Math.hypot(dx, dz),
     rad = 73;
   for (let r of [35, rad]) arc(x, y, r, 0, 2 * PI, "#4a6478");
   for (let i = 0; i < 36; i++) {
@@ -6476,8 +6479,8 @@ function nav() {
   cg.save();
   cg.translate(x, y);
   cg.rotate(-a.psi);
-  let rx = -a.x * z,
-    rz = -a.z * z;
+  let rx = dx * z,
+    rz = dz * z;
   line(rx, rz, rx, rz - 3600 * z, "white", 3);
   cg.setLineDash([4, 3]);
   line(rx, rz, rx, rz + 210 * z * 20, cyan);
@@ -6488,7 +6491,7 @@ function nav() {
   line(98, 103, 122, 103, "#ffdc2b", 3);
   line(105, 116, 115, 116, "#ffdc2b", 3);
   text("GS " + rr(a.gs * K), 12, 14, 12, green, "left");
-  text("09 " + (range / 1852).toFixed(1) + " NM", 213, 14, 11, cyan, "right");
+  text(destination.code + " " + (range / 1852).toFixed(1) + " NM", 213, 14, 11, cyan, "right");
   text(
     "TRK " + pad(a.gs < 1 ? hd(a.psi) : hd(Math.atan2(a.vx, -a.vz))),
     10,
