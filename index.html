@@ -4293,6 +4293,2945 @@ void main() {
 		}`};var Zm={OrbitControls:Wh,EffectComposer:qh,RenderPass:Yh,UnrealBloomPass:Xr,OutputPass:Zh,ShaderPass:Wr,FXAAShader:Ym};Object.assign(globalThis,Zm,{THREE:Object.freeze({...nf,...Zm})});})();
 </script>
 <script>
+"use strict";
+const $ = (id) => document.getElementById(id),
+  T = THREE,
+  PI = Math.PI,
+  D = PI / 180,
+  K = 1.943844,
+  FT = 3.28084,
+  cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)),
+  mix = (a, b, t) => a + (b - a) * t,
+  approach = (a, b, d) => a + cl(b - a, -d, d),
+  wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
+  hd = (a) => (((Math.round(a / D) + 90) % 360) + 360) % 360,
+  pad = (n) => String(n).padStart(3, "0"),
+  V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z),
+  C = (c) => new T.Color(c),
+  rr = Math.round;
+let seed = 1387;
+function rand() {
+  seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+const icons = {
+  plane:
+    "M22 12 14 9 14 4Q12 -1 10 4L10 9 2 12 2 15 10 13 10 18 7 20 7 22 12 21 17 22 17 20 14 18 14 13 22 15Z",
+  fly: "M2 19H22 M3 10 6 13 20 7Q23 5 20 4L13 6 7 2 5 3 9 8 5 10 2 8Z",
+  cloud: "M8 19H17A5 5 0 1 0 17 9 6 6 0 0 0 5 10 4.6 4.6 0 0 0 8 19Z",
+  sun: "M17 12A5 5 0 1 1 7 12 5 5 0 0 1 17 12 M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.5 6.5M17.5 17.5L19 19M5 19L6.5 17.5M17.5 6.5L19 5",
+  right: "M9 5 16 12 9 19",
+  arrow: "M3 12H21M14 5 21 12 14 19",
+  sound: "M3 9H7L12 5V19L7 15H3Z M16 8Q19 12 16 16 M19 5Q25 12 19 19",
+  mute: "M3 9H7L12 5V19L7 15H3Z M16 9 22 15 M16 15 22 9",
+  gear: "M10 2H14L15 5 17 6 20 6 22 10 20 12 20 14 21 17 18 20 15 19 13 22 10 22 9 19 6 18 4 19 2 15 4 12 3 9 2 8 5 4 8 5Z M16 12A4 4 0 1 1 8 12 4 4 0 1 1 16 12",
+  close: "M5 5 19 19 M5 19 19 5",
+  pause: "M8 5V19M16 5V19",
+  cam: "M2 7H7L9 4H15L17 7H22V20H2Z M16 13A4 4 0 1 1 8 13 4 4 0 1 1 16 13",
+  sys: "M3 6H8M12 6H21M3 12H13M17 12H21M3 18H6M10 18H21M8 4H12V8H8ZM13 10H17V14H13ZM6 16H10V20H6Z",
+  check: "M4 12 10 18 21 6",
+};
+const icon = (k) => `<svg viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`,
+  put = (id, html) => {
+    if ($(id)._html !== html) {
+      $(id).innerHTML = html;
+      $(id)._html = html;
+    }
+  },
+  show = (id, v) => ($(id).hidden = !v),
+  click = (id, fn) => ($(id).onclick = fn);
+let mode = "menu",
+  modal = "",
+  sound = true,
+  quality = 1,
+  adaptive = true,
+  scale = 1,
+  clock = 0,
+  view = 0,
+  restarts = 0,
+  W = 0,
+  H = 0,
+  ratio = 1,
+  selected = [0, 0, 1, 1],
+  s = null,
+  brightness = 0.96,
+  diagnosing = false;
+const scenarios = [
+    "Runway departure",
+    "Complete flight",
+    "Free flight",
+    "Landing practice",
+    "Smooth landing",
+    "Precision landing",
+    "Crosswind landing",
+    "Night approach",
+    "Turbulent approach",
+    "Go-around practice",
+    "Engine failure",
+    "Restricted flaps",
+    "Low visibility",
+  ],
+  descriptions = [
+    "Line up on 09 with engines running.",
+    "Taxi from stand A1, depart, fly a circuit and return.",
+    "Begin in cruise southeast of the airport.",
+    "3° final, gear down and full flaps.",
+    "Minimize sink rate during the flare.",
+    "Aim for the runway aiming point, 300 m in.",
+    "Compensate for a 16 kt crosswind from the left.",
+    "Follow the runway and approach lights.",
+    "Manage gusts on short final.",
+    "Break off the approach below 250 ft and climb away.",
+    "Left engine out on final. Counter yaw with right rudder as needed.",
+    "Flaps limited to configuration 1. Fly a faster approach.",
+    "Find the lights in coastal haze.",
+  ];
+const choices = [
+    ["Airbus A320"],
+    scenarios,
+    [
+      "Clear",
+      "Partly cloudy",
+      "Overcast",
+      "Crosswind",
+      "Turbulence",
+      "Morning haze",
+    ],
+    ["Sunrise", "Day", "Sunset", "Night"],
+  ],
+  views = [
+    "Captain",
+    "Instruments",
+    "Wide cockpit",
+    "Chase",
+    "Orbit",
+    "Left wing",
+    "Right wing",
+    "Tower",
+  ];
+function menuLabels() {
+  let html = "";
+  ["Aircraft", "Scenario", "Weather", "Time of day"].forEach(
+    (q, i) =>
+      (html += `<button class="pick" id="pick${i}">${icon(["plane", "fly", "cloud", "sun"][i])}<span><small>${q}</small><b>${choices[i][selected[i]]}</b></span>${icon("right")}</button>`),
+  );
+  put("choices", html);
+  for (let i = 0; i < 4; i++) click("pick" + i, () => pick(i));
+  put("audio", icon(sound ? "sound" : "mute"));
+  put("settings", icon("gear"));
+  put("start", icon("fly") + "Start flight" + icon("arrow"));
+}
+const renderer = new T.WebGLRenderer({
+    canvas: $("game"),
+    antialias: true,
+    alpha: false,
+    powerPreference: "high-performance",
+  }),
+  scene = new T.Scene(),
+  cam = new T.PerspectiveCamera(54, 1, 0.09, 74000),
+  ctx = $("panel").getContext("2d");
+renderer.outputColorSpace = T.SRGBColorSpace;
+renderer.shadowMap.type = T.PCFShadowMap;
+const group = (parent, x = 0, y = 0, z = 0) => {
+    const g = new T.Group();
+    parent.add(g);
+    g.position.set(x, y, z);
+    return g;
+  },
+  plane = group(scene),
+  world = group(scene),
+  airport = group(world),
+  craft = group(plane),
+  nightLights = group(world),
+  staticBatches = new Map(),
+  materials = new Map(),
+  obstacles = [];
+const cube = new T.BoxGeometry(),
+  cylinders = {},
+  sphere = new T.SphereGeometry(1, 20, 12),
+  quad = new T.PlaneGeometry();
+function mat(c, lit = true) {
+  if (c && c.isMaterial) return c;
+  const key = c + ":" + lit;
+  if (!materials.has(key))
+    materials.set(
+      key,
+      lit
+        ? new T.MeshStandardMaterial({
+            color: c,
+            roughness: 0.52,
+            metalness: 0.08,
+          })
+        : new T.MeshBasicMaterial({ color: c }),
+    );
+  return materials.get(key);
+}
+function mesh(parent, geo, c, x = 0, y = 0, z = 0) {
+  const m = new T.Mesh(geo, mat(c));
+  parent.add(m);
+  m.position.set(x, y, z);
+  return m;
+}
+function box(p, c, x, y, z, w, h, l) {
+  const m = mesh(p, cube, c, x, y, z);
+  m.scale.set(w, h, l);
+  return m;
+}
+function cylinder(p, c, x, y, z, r, h, n = 16, top = 1) {
+  const k = n + "|" + top;
+  const m = mesh(
+    p,
+    cylinders[k] || (cylinders[k] = new T.CylinderGeometry(top, 1, 1, n)),
+    c,
+    x,
+    y,
+    z,
+  );
+  m.scale.set(r, h, r);
+  return m;
+}
+function ball(p, c, x, y, z, w, h, l) {
+  const m = mesh(p, sphere, c, x, y, z);
+  m.scale.set(w, h, l);
+  return m;
+}
+function beam(p, c, a, b, r) {
+  let d = b.clone().sub(a),
+    m = cylinder(p, c, 0, 0, 0, r, d.length(), 8);
+  m.position.copy(a).lerp(b, 0.5);
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize());
+  return m;
+}
+function tex(w, h, fn) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  fn(canvas.getContext("2d"), w, h);
+  const t = new T.CanvasTexture(canvas);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function flat(p, c, x, y, z, w, h) {
+  const m = mesh(p, quad, c, x, y, z);
+  m.scale.set(w, h, 1);
+  return m;
+}
+function poly(p, c, pts) {
+  const geo = new T.BufferGeometry(),
+    pos = [];
+  for (let i = 1; i < pts.length - 1; i++)
+    pos.push(...pts[0], ...pts[i], ...pts[i + 1]);
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  const m = mesh(p, geo, c);
+  m.material.side = T.DoubleSide;
+  return m;
+}
+function batch(p, geo, c, x, y, z, w, h, d, ry = 0, rz = 0, rx = 0) {
+  const id = p.id + "_" + geo.id + "_" + (c.isMaterial ? c.id : "std");
+  if (!staticBatches.has(id))
+    staticBatches.set(id, {
+      p,
+      geo,
+      material: c.isMaterial ? c : mat(0xffffff),
+      arr: [],
+    });
+  staticBatches
+    .get(id)
+    .arr.push([x, y, z, w, h, d, ry, rz, rx, c.isMaterial ? 0xffffff : c]);
+}
+function bb(c, x, y, z, w, h, d, ry = 0, p = airport) {
+  batch(p, cube, c, x, y, z, w, h, d, ry);
+}
+function flush() {
+  const tmp = new T.Object3D();
+  for (const { p, geo, material, arr } of staticBatches.values()) {
+    const m = new T.InstancedMesh(geo, material, arr.length);
+    arr.forEach(([x, y, z, w, h, d, ry, rz, rx, c], (i) => {}));
+    m.receiveShadow = true;
+    p.add(m);
+  }
+  staticBatches.clear();
+}
+function bake() {
+  const tmp = new T.Object3D();
+  for (const { p, geo, material, arr } of staticBatches.values()) {
+    const m = new T.InstancedMesh(geo, material, arr.length);
+    arr.forEach(([x, y, z, w, h, d, ry, rz, rx, c], i) => {
+      tmp.position.set(x, y, z);
+      tmp.scale.set(w, h, d);
+      tmp.rotation.set(rx, ry, rz);
+      tmp.updateMatrix();
+      m.setMatrixAt(i, tmp.matrix);
+      m.setColorAt(i, C(c));
+    });
+    m.receiveShadow = true;
+    p.add(m);
+  }
+  staticBatches.clear();
+}
+const sun = new T.DirectionalLight(0xfff4db, 2.05),
+  ambient = new T.HemisphereLight(0xdaf1ff, 0xb6c5d6, 1.7);
+scene.add(sun, ambient, sun.target);
+sun.castShadow = true;
+Object.assign(sun.shadow.camera, {
+  left: -34,
+  right: 34,
+  top: 34,
+  bottom: -34,
+  near: 4,
+  far: 230,
+});
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.normalBias = 0.026;
+sun.shadow.bias = -0.00035;
+// Local forward is -Z. Exterior geometry is in metres.
+const white = 0xf5f9fc,
+  navy = 0x063261,
+  blue = 0x0969aa,
+  aqua = 0x00c5e7,
+  dark = 0x112337,
+  silver = 0x9eafbf,
+  black = 0x111820;
+const paint = tex(4096, 512, (g, w, h) => {
+  g.fillStyle = "#f9fbfe";
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = "#06294f";
+  g.beginPath();
+  g.moveTo(0, 400);
+  g.bezierCurveTo(1900, 432, 2910, 476, 3500, 95);
+  g.lineTo(w, 0);
+  g.lineTo(w, h);
+  g.lineTo(0, h);
+  g.fill();
+  g.fillStyle = "#00bee4";
+  g.beginPath();
+  g.moveTo(2040, 421);
+  g.quadraticCurveTo(2930, 395, 3290, 35);
+  g.lineTo(3670, 0);
+  g.quadraticCurveTo(3040, 438, 2040, 421);
+  g.fill();
+  g.fillStyle = "#0f66ac";
+  g.beginPath();
+  g.moveTo(2690, 385);
+  g.lineTo(3650, 0);
+  g.lineTo(3990, 0);
+  g.lineTo(3180, 278);
+  g.fill();
+  g.strokeStyle = "#a9b7c6";
+  g.lineWidth = 2;
+  for (let i = 0; i < 32; i++) {
+    let x = 710 + i * 57;
+    if (i === 14 || i === 15) continue;
+    g.fillStyle = "#9eaaba";
+    g.beginPath();
+    g.roundRect(x, 185, 31, 49, 12);
+    g.fill();
+    g.fillStyle = "#102942";
+    g.beginPath();
+    g.roundRect(x + 3, 188, 25, 42, 10);
+    g.fill();
+    g.fillStyle = "#64839a";
+    g.fillRect(x + 9, 191, 13, 4);
+  }
+  for (let x of [546, 1514, 1577, 2600]) {
+    const emergency = x > 1400 && x < 1600;
+    g.strokeStyle = "#7f91a3";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.roundRect(
+      x,
+      emergency ? 153 : 103,
+      emergency ? 57 : 93,
+      emergency ? 125 : 244,
+      16,
+    );
+    g.stroke();
+    g.fillStyle = "#19344e";
+    g.beginPath();
+    g.roundRect(x + (emergency ? 14 : 33), 184, 25, 42, 10);
+    g.fill();
+    g.fillStyle = "#e17b4c";
+    g.fillRect(x + 13, 240, 24, 5);
+    g.fillStyle = "#879db1";
+    g.fillRect(x + 7, emergency ? 270 : 331, emergency ? 42 : 80, 4);
+  }
+  g.fillStyle = "#092f57";
+  g.font = "italic 900 105px Arial";
+  g.fillText("SKYBOUND", 705, 156);
+  g.font = "bold 34px Arial";
+  g.fillText("A320", 356, 295);
+  g.fillText("SB-320", 2750, 176);
+  g.fillStyle = "#00c1dc";
+  g.fillRect(2750, 190, 90, 7);
+  g.fillStyle = "#e8f1f7";
+  g.font = "bold 22px Arial";
+  g.fillText("AIRBUS", 1990, 466);
+});
+const bodyMat = new T.MeshStandardMaterial({
+  map: paint,
+  roughness: 0.32,
+  metalness: 0.12,
+  side: T.DoubleSide,
+});
+const rings = [
+  [-18.8, 0.04, 0.07, -0.58],
+  [-18.65, 0.41, 0.43, -0.57],
+  [-18.22, 0.85, 0.82, -0.51],
+  [-17.45, 1.33, 1.12, -0.4],
+  [-16.95, 1.49, 1.29, -0.31],
+  [-16.15, 1.7, 1.64, -0.12],
+  [-15, 1.87, 1.87, -0.03],
+  [-13.45, 1.97, 2, 0],
+  [-11, 1.98, 2.02, 0],
+  [8, 1.98, 2.02, 0],
+  [10, 1.92, 1.98, 0.04],
+  [12, 1.71, 1.76, 0.23],
+  [14, 1.35, 1.38, 0.52],
+  [16, 0.91, 0.93, 0.83],
+  [18, 0.48, 0.49, 1.01],
+  [18.75, 0.18, 0.18, 1.09],
+];
+function fuselage() {
+  for (let side of [-1, 1]) {
+    const g = new T.BufferGeometry(),
+      v = [],
+      uv = [],
+      idx = [];
+    rings.forEach(([z, r, h, y], i) => {
+      for (let j = 0; j <= 32; j++) {
+        let a = (PI * j) / 32,
+          x = side * r * Math.sin(a),
+          yy = y + Math.cos(a) * h;
+        v.push(x, yy, z);
+        uv.push((z + 18.8) / 37.55, cl(0.5 + yy / 4.12));
+        if (i && j) {
+          let n = i * 33 + j;
+          let f = [n - 34, n - 33, n, n - 34, n, n - 1];
+          if (side < 0) f.reverse();
+          idx.push(...f);
+        }
+      }
+    });
+    g.setAttribute("position", new T.Float32BufferAttribute(v, 3));
+    g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    let m = mesh(craft, g, bodyMat);
+    if (side > 0) {
+      let alt = bodyMat.clone();
+      alt.map = tex(4096, 512, (c) => {
+        c.drawImage(paint.image, 0, 0);
+        c.save();
+        c.translate(2020, 0);
+        c.scale(-1, 1);
+        c.drawImage(paint.image, 667, 45, 686, 120, 667, 45, 686, 120);
+        c.restore();
+      });
+      m.material = alt;
+    }
+    for (let [a, b] of [
+      [0.02, 0.84],
+      [0.89, 1.42],
+      [1.47, 2.02],
+    ]) {
+      const pts = [];
+      for (const [ang, t] of [
+        [a, 0],
+        [b, 0],
+        [b, 1],
+        [a, 1],
+      ]) {
+        const z = -17.47 + ang * ang * 0.66 + t * 0.75,
+          y = 0.28 + 0.1 * ang + t * 0.56;
+        let k = 1;
+        while (rings[k][0] < z) k++;
+        let r = rings[k - 1],
+          q = rings[k],
+          f = (z - r[0]) / (q[0] - r[0]);
+        let x =
+          mix(r[1], q[1], f) *
+          Math.sqrt(
+            Math.max(
+              0,
+              1 - ((y - mix(r[3], q[3], f)) / mix(r[2], q[2], f)) ** 2,
+            ),
+          );
+        pts.push([side * (x + 0.09), y, z - 0.065]);
+      }
+      poly(craft, 0x10253c, pts);
+      beam(craft, 0x738da1, V(...pts[2]), V(...pts[3]), 0.03);
+    }
+    poly(craft, 0x10253c, [
+      [side * 0.012, 0.27, -17.79],
+      [side * 1.06, 0.32, -17.42],
+      [side * 0.97, 0.88, -16.58],
+      [side * 0.012, 0.91, -17.14],
+    ]);
+  }
+  ball(craft, 0xced9e3, 0, -1.44, 1.3, 2.72, 0.86, 5.9);
+  cylinder(craft, dark, 0, 1.08, 18.72, 0.19, 0.16).rotation.x = PI / 2;
+}
+fuselage();
+const flaps = [],
+  ailerons = [],
+  elevators = [],
+  spoilers = [],
+  fans = [],
+  gearLegs = [],
+  wheels = [],
+  lamps = [],
+  rudder = group(craft, 0, 1.9, 16.85);
+function foil(p, coords, c) {
+  let top = [],
+    bottom = [];
+  for (const [x, y, z, h] of coords) {
+    top.push([x, y + h, z]);
+    bottom.push([x, y - h, z]);
+  }
+  poly(p, c, top);
+  poly(p, c, bottom.reverse());
+  bottom.reverse();
+  for (let j = 0; j < coords.length; j++) {
+    let k = (j + 1) % coords.length;
+    poly(p, c, [top[j], bottom[j], bottom[k], top[k]]);
+  }
+}
+function lamp(x, y, z, color, type, r = 0.105) {
+  let m = ball(craft, mat(color, false), x, y, z, r, r, r);
+  let halo = new T.Sprite(
+    new T.SpriteMaterial({
+      map: glowTex,
+      color,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  halo.scale.setScalar(r * 11);
+  craft.add(halo);
+  halo.position.copy(m.position);
+  lamps.push({ m, halo, type });
+}
+const glowTex = tex(64, 64, (g) => {
+  let gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "white");
+  gr.addColorStop(0.25, "#ffffff88");
+  gr.addColorStop(1, "#ffffff00");
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+});
+function engine(side) {
+  const p = group(craft, side * 5.77, -1.54, -3.25);
+  box(p, 0x96afc1, 0, 0.96, 0.8, 0.44, 1.29, 3.1).rotation.x = -0.14;
+  const ring = (z, r, l, col, t = 1) => {
+    let m = cylinder(p, col, 0, 0, z, r, l, 36, t);
+    m.rotation.x = PI / 2;
+    return m;
+  };
+  ring(-0.5, 1.17, 2.5, navy, 1.04);
+  ring(0.98, 1.218, 0.51, aqua, 0.91);
+  ring(1.46, 1.11, 0.48, navy, 0.79);
+  ring(1.92, 0.8, 0.68, 0x687783, 0.87);
+  ring(2.38, 0.61, 0.45, dark, 0.33);
+  ring(-1.78, 1.165, 0.22, 0xc8d5dc);
+  ring(-1.903, 1.04, 0.05, black);
+  let fan = group(p, 0, 0, -1.952);
+  fans.push(fan);
+  for (let j = 0; j < 20; j++) {
+    const a = (j * PI) / 10;
+    batch(
+      fan,
+      cube,
+      0x435669,
+      0.62 * Math.cos(a),
+      0.62 * Math.sin(a),
+      0,
+      0.74,
+      0.095,
+      0.025,
+      0,
+      a + 0.22,
+    );
+  }
+  ball(fan, 0x72869c, 0, 0, -0.02, 0.265, 0.265, 0.26);
+  ball(fan, white, 0.12, 0, -0.25, 0.05, 0.05, 0.035);
+}
+for (const side of [-1, 1]) {
+  const p = group(craft);
+  p.scale.x = side;
+  foil(
+    p,
+    [
+      [1.2, -0.64, -4.98, 0.12],
+      [17.2, 0.78, 4.24, 0.04],
+      [17.2, 0.8, 5.82, 0.04],
+      [11, 0.24, 4.65, 0.092],
+      [6, -0.31, 3.63, 0.16],
+      [1.25, -0.7, 3.48, 0.25],
+    ],
+    0xc6d5e2,
+  );
+  beam(p, 0x839baa, V(1.9, -0.54, -4.55), V(17.22, 0.77, 4.3), 0.087);
+  poly(p, navy, [
+    [17, 0.79, 4.25],
+    [17.95, 3.06, 5.62],
+    [17.94, 3.02, 6.15],
+    [17.03, 0.78, 5.87],
+  ]);
+  poly(p, aqua, [
+    [17.43, 1.75, 4.8],
+    [17.98, 3.06, 5.61],
+    [17.96, 3.03, 6.15],
+    [17.63, 2.35, 5.76],
+  ]);
+  let f = group(p);
+  flaps.push(f);
+  foil(
+    f,
+    [
+      [2, -0.55, 3.24, 0.12],
+      [11, 0.29, 4.56, 0.06],
+      [11, 0.28, 5.59, 0.04],
+      [6, -0.23, 5.1, 0.06],
+      [2, -0.55, 5.12, 0.1],
+    ],
+    0x9fb2c1,
+  );
+  for (let x of [4, 7, 10])
+    ball(p, white, x, (x - 8) * 0.098 - 0.38, 4.44, 0.18, 0.16, 1.62);
+  let a = group(p, 13, 0.48, 5.02);
+  ailerons.push(a);
+  foil(
+    a,
+    [
+      [-2, -0.19, -0.43, 0.045],
+      [4, 0.33, 0.72, 0.04],
+      [4, 0.32, 1.27, 0.02],
+      [-2, -0.2, 0.64, 0.035],
+    ],
+    0x94a9bb,
+  );
+  let sp = group(p, 6.5, -0.06, 2.61);
+  spoilers.push(sp);
+  box(sp, 0xb2c5d5, 0, 0.12, 0.47, 7.4, 0.055, 0.95).rotation.z = 0.1;
+  foil(
+    p,
+    [
+      [0.4, 1.22, 11.47, 0.115],
+      [6.29, 1.95, 15.73, 0.055],
+      [6.3, 1.95, 16.69, 0.025],
+      [0.6, 1.22, 15.22, 0.085],
+    ],
+    0xc7d6e0,
+  );
+  let e = group(p, 0, 1.22, 15.2);
+  elevators.push(e);
+  foil(
+    e,
+    [
+      [0.4, 0, 0, 0.055],
+      [6.29, 0.73, 1.44, 0.02],
+      [6.29, 0.73, 2, 0.02],
+      [0.5, 0, 1.37, 0.055],
+    ],
+    0x94afc2,
+  );
+  engine(side);
+  lamp(side * 17.14, 0.9, 5.28, side === -1 ? 0xff2924 : 0x04ff80, "nav");
+  lamp(side * 17.12, 1, 5.84, 0xffffff, "strobe");
+  lamp(side * 2.8, -0.46, -4.31, 0xfff4d6, "landing", 0.16);
+  poly(p, navy, [
+    [0.1, 1.65, 9.5],
+    [0.09, 8.15, 15.49],
+    [0.08, 8.11, 17.18],
+    [0.1, 1.5, 16.97],
+  ]);
+  poly(p, blue, [
+    [0.12, 1.65, 9.6],
+    [0.12, 7.5, 14.9],
+    [0.12, 3.05, 12.82],
+    [0.12, 1.6, 13],
+  ]);
+  poly(p, aqua, [
+    [0.14, 1.7, 10.55],
+    [0.14, 7.7, 15.14],
+    [0.14, 6.8, 14.86],
+    [0.14, 1.6, 12.26],
+  ]);
+  poly(p, white, [
+    [0.16, 3.37, 12.56],
+    [0.16, 7.23, 16.27],
+    [0.16, 6.65, 16.39],
+    [0.16, 3.4, 15.53],
+    [0.16, 3.3, 14.75],
+    [0.16, 5.66, 15.67],
+  ]);
+}
+poly(rudder, navy, [
+  [0, -0.38, 0],
+  [0, 6.22, 0.31],
+  [0, 6.12, 1.58],
+  [0, -0.45, 1.46],
+]);
+lamp(0, 2.04, 0.37, 0xff3525, "beacon");
+lamp(0, -2.24, 1.1, 0xff3525, "beacon");
+for (let i of [-1, 0, 1]) {
+  let nose = !i,
+    z = nose ? -12.45 : 1.96,
+    y = nose ? -1.79 : -0.8,
+    x = i * 3.82;
+  let p = group(craft, x, y, z),
+    leg = group(p);
+  const r = nose ? 0.353 : 0.57,
+    l = 3.49 + y - r;
+  gearLegs.push({
+    p,
+    leg,
+    nose,
+    i,
+    door: box(
+      craft,
+      white,
+      x + (i || 1) * 0.58,
+      y,
+      z,
+      0.12,
+      nose ? 1.14 : 1.86,
+      nose ? 1.38 : 1.65,
+    ),
+  });
+  cylinder(leg, silver, 0, -l / 2, 0, 0.104, l);
+  cylinder(leg, dark, 0, -l * 0.29, 0, 0.148, l * 0.51);
+  beam(leg, silver, V(0.03, 0, 0.76), V(0, -0.76 * l, 0), 0.067);
+  for (let j of [-1, 1]) {
+    let w = group(leg, j * (nose ? 0.175 : 0.32), -l, 0);
+    wheels.push({ w, r });
+    cylinder(w, black, 0, 0, 0, r, nose ? 0.23 : 0.41, 18).rotation.z = PI / 2;
+    cylinder(
+      w,
+      silver,
+      j * (nose ? 0.121 : 0.21),
+      0,
+      0,
+      r * 0.52,
+      0.05,
+    ).rotation.z = PI / 2;
+    box(w, dark, j * (nose ? 0.16 : 0.25), 0, 0, 0.035, r * 0.61, 0.053);
+  }
+}
+craft.traverse((m) => {
+  if (m.isMesh) m.castShadow = true;
+});
+// Sky, cloud sheets and coastal terrain
+const skyU = {
+  zen: { value: C(0x176bbb) },
+  hor: { value: C(0xcceafa) },
+  sun: { value: V() },
+  tint: { value: C(0xffedc8) },
+  power: { value: 1 },
+};
+const sky = mesh(
+  scene,
+  new T.SphereGeometry(61000, 36, 22),
+  new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    uniforms: skyU,
+    vertexShader:
+      "varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec3 dir;uniform vec3 zen,hor,sun,tint;uniform float power;void main(){vec3 n=normalize(dir);float h=pow(clamp(n.y*1.48,0.,1.),.56);vec3 c=mix(hor,zen,h);float q=max(dot(n,sun),0.);c+=tint*(pow(q,11.)*.42+pow(q,110.)*.52+smoothstep(.99978,.99993,q)*2.)*power;gl_FragColor=vec4(c,1.);
+#include <colorspace_fragment>
+}`,
+  }),
+);
+sky.renderOrder = -10;
+let cloudMaps = [];
+for (let k = 0; k < 4; k++)
+  cloudMaps.push(
+    tex(512, 192, (g) => {
+      for (let j = 0; j < 125; j++) {
+        let x = 60 + rand() * 392,
+          y = 128 - 76 * Math.sin(((x - 60) / 392) * PI) * rand(),
+          r = 14 + rand() * Math.min(46, y * 0.6);
+        let a = g.createRadialGradient(x, y - r * 0.18, 0, x, y, r);
+        a.addColorStop(0, "#fffffff0");
+        a.addColorStop(0.52, "#fcfdffce");
+        a.addColorStop(0.8, "#e6f4ff65");
+        a.addColorStop(1, "#dbeaff00");
+        g.fillStyle = a;
+        g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      g.globalCompositeOperation = "source-atop";
+      let gr = g.createLinearGradient(0, 45, 0, 168);
+      gr.addColorStop(0, "#fff8eb22");
+      gr.addColorStop(1, "#7186a7cc");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 512, 192);
+      g.globalCompositeOperation = "destination-in";
+      gr = g.createLinearGradient(0, 0, 0, 192);
+      gr.addColorStop(0, "#fff0");
+      gr.addColorStop(0.15, "white");
+      gr.addColorStop(0.75, "white");
+      gr.addColorStop(0.96, "#fff0");
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 512, 192);
+    }),
+  );
+const clouds = [];
+for (let i = 0; i < 100; i++) {
+  let m = new T.Sprite(
+      new T.SpriteMaterial({
+        map: cloudMaps[i % 4],
+        transparent: true,
+        depthWrite: false,
+        fog: true,
+      }),
+    ),
+    a = i * 2.4,
+    r = 3600 + rand() * 19600,
+    l = 1800 + rand() * 4400;
+  m.position.set(Math.sin(a) * r, 950 + rand() * 2100, Math.cos(a) * r - 1900);
+  m.scale.set(l, l * (0.19 + rand() * 0.14), 1);
+  m.userData.x = m.position.x;
+  world.add(m);
+  clouds.push(m);
+}
+const seaU = {
+  time: { value: 0 },
+  water: { value: C(0x0b638a) },
+  haze: { value: C(0xbeebfa) },
+  sun: skyU.sun,
+  power: skyU.power,
+};
+const ocean = mesh(
+  world,
+  new T.PlaneGeometry(99000, 99000),
+  new T.ShaderMaterial({
+    uniforms: seaU,
+    vertexShader:
+      "varying vec3 wp;void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}",
+    fragmentShader: `varying vec3 wp;uniform float time,power;uniform vec3 water,haze,sun;void main(){vec3 v=normalize(cameraPosition-wp);float r=length(cameraPosition-wp);vec2 p=wp.xz;float a=sin(p.y*.33+sin(.23*p.x+time)+time)+sin(.61*p.y+sin(p.x*.09-time*.4));float b=sin(.24*p.x+p.y*.5+time*.74);vec3 n=normalize(vec3(.045*b,1.,a*.048));float sp=pow(max(dot(reflect(-sun,n),v),0.),95.);vec3 c=mix(water,haze,clamp(pow(1.-max(v.y,0.),5.)*.53+r*.000026,0.,1.));c*=1.+a*.038+b*.035;c+=vec3(1.,.85,.56)*sp*power;gl_FragColor=vec4(c,1.);
+#include <colorspace_fragment>
+}`,
+  }),
+);
+ocean.rotation.x = -PI / 2;
+ocean.position.y = -9;
+function height(x, z) {
+  let a = x + 1700,
+    b = z + 1700,
+    dist = Math.hypot(a, b * 0.7),
+    coast =
+      4750 +
+      490 * Math.sin(z * 0.0015) +
+      710 * Math.cos(x * 0.00135) +
+      460 * Math.sin(x * 0.0023 + z * 0.0015);
+  let peaks =
+    0.52 +
+    0.18 * Math.sin(x * 0.002 + Math.cos(z * 0.003)) +
+    0.15 * Math.cos(z * 0.003) +
+    0.09 * Math.cos(x * 0.008 + z * 0.005) +
+    0.06 * Math.sin(z * 0.015 - x * 0.004);
+  let island = Math.min(
+    (coast - dist) * 0.39,
+    cl((-x - 1100) / 3300) * 1250 * peaks + cl((x - 1200) / 1800) * 160 * peaks,
+  );
+  let range =
+    Math.max(0, 1 - Math.abs(dist - 11800) / 4200) * 2850 * peaks - 130;
+  return Math.max(-120, island, range);
+}
+const landGeo = new T.PlaneGeometry(35000, 35000, 224, 224);
+landGeo.rotateX(-PI / 2);
+const lp = landGeo.attributes.position,
+  lc = [];
+for (let i = 0; i < lp.count; i++) {
+  let x = lp.getX(i),
+    z = lp.getZ(i),
+    y = height(x, z);
+  lp.setY(i, y);
+  let color = C(
+    y < 0
+      ? 0xc9b591
+      : y < 4
+        ? 0x708951
+        : y < 180
+          ? 0x4f7957
+          : y < 730
+            ? 0x436652
+            : y < 1250
+              ? 0x616c72
+              : 0xa1acb2,
+  ).multiplyScalar(0.82 + rand() * 0.34);
+  lc.push(color.r, color.g, color.b);
+}
+landGeo.setAttribute("color", new T.Float32BufferAttribute(lc, 3));
+landGeo.computeVertexNormals();
+const land = mesh(
+  world,
+  landGeo,
+  new T.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+);
+land.receiveShadow = true;
+const suburb = group(world),
+  trees = group(world),
+  treeGeo = new T.ConeGeometry(1, 1, 5);
+for (let i = 0; i < 2400; i++) {
+  let x = rand() * 6700 - 4200,
+    z = rand() * 8100 - 5550,
+    y = height(x, z);
+  if (y < 0 || (x > -920 && x < 430 && z < 460 && z > -3900)) continue;
+  if (i % 3) {
+    let l = 4 + rand() * 15;
+    batch(
+      trees,
+      treeGeo,
+      rand() > 0.5 ? 0x214937 : 0x375d3b,
+      x,
+      y + l * 0.39,
+      z,
+      l * 0.32,
+      l,
+      l * 0.33,
+    );
+  } else if (y < 30) {
+    let h = 4 + rand() * 23;
+    batch(
+      suburb,
+      cube,
+      rand() > 0.6 ? 0xa39b8a : 0xc1c4bc,
+      x,
+      y + h * 0.42,
+      z,
+      10 + rand() * 26,
+      h,
+      13 + rand() * 22,
+    );
+  }
+}
+for (let i = 0; i < 7; i++)
+  bb(0x666967, 600 + i * 120, 0.1, -1450, 7, 0.13, 4900, 0, suburb);
+// Airfield markings, lights and infrastructure
+const asphalt = 0x414954,
+  concrete = 0x899299,
+  lines = 0xfaf9e9,
+  yellow = 0xfcc440,
+  lightPts = [],
+  lightCol = [];
+function point(x, y, z, c) {
+  lightPts.push(x, y, z);
+  lightCol.push(...C(c).toArray());
+}
+function road(x, z, w, l, c = asphalt, y = 0.035) {
+  bb(c, x, y, z, w, 0.024, l);
+}
+function mark(x, z, w, l, c = lines) {
+  road(x, z, w, l, c, 0.108);
+}
+function sign(text, x, y, z, w, h, col, bg, floor = false, rev = false) {
+  let t = tex(256, 128, (g) => {
+    if (bg) {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 256, 128);
+    }
+    g.fillStyle = col;
+    g.textAlign = "center";
+    g.font = "bold 111px Arial";
+    g.fillText(text, 128, 103, 244);
+  });
+  let m = flat(
+    airport,
+    new T.MeshBasicMaterial({ map: t, transparent: true, side: T.DoubleSide }),
+    x,
+    y,
+    z,
+    w,
+    h,
+  );
+  if (floor) m.rotation.x = -PI / 2;
+  if (rev) m.rotateZ(PI);
+  return m;
+}
+road(-430, -1700, 470, 3180, concrete);
+road(-190, -1800, 34, 3430);
+road(0, -1800, 60, 3600, asphalt, 0.07);
+mark(-190, -1800, 0.38, 3400, yellow);
+for (let z of [-170, -880, -1770, -2650, -3430]) {
+  road(-125, z, 204, 34, asphalt, 0.053);
+  mark(-204, z, 330, 0.36, yellow);
+  for (let x of [-66, -64]) mark(x, z, 0.42, 34, yellow);
+  for (let j = 0; j < 12; j++) {
+    let a = ((j + 0.5) * PI) / 24;
+    bb(
+      yellow,
+      -39 + 39 * Math.sin(a),
+      0.123,
+      z - 39 + 39 * Math.cos(a),
+      0.36,
+      0.018,
+      5.23,
+      -PI / 2 + a,
+    );
+  }
+  for (let i = 0; i < 7; i++)
+    for (let dx of [-1, 1]) point(-42 - i * 23, 0.6, z + 17 * dx, 0x2588ff);
+  sign("09-27", -67, 1.6, z - 20, 9, 2.7, "white", "#b31e19");
+  sign("A", -178, 1.5, z - 20, 4, 2.5, "#ffd04a", "#161b24");
+}
+for (let k = 0; k < 2; k++) {
+  let dir = k ? 1 : -1,
+    end = k ? -3600 : 0;
+  sign(
+    k ? "27" : "09",
+    0,
+    0.135,
+    end + dir * 104,
+    25,
+    39,
+    "white",
+    null,
+    true,
+    !!k,
+  );
+  for (let side of [-1, 1]) {
+    for (let j = 0; j < 7; j++)
+      mark(side * (3.8 + j * 3.28), end + dir * 40, 1.94, 47);
+    mark(side * 16, end + dir * 300, 6, 46);
+    for (let j of [150, 450, 600, 750, 900])
+      for (let i = 0; i < (j === 150 ? 3 : j <= 600 ? 2 : 1); i++)
+        mark(side * (12 + 3 * i), end + dir * j, 1.7, 24);
+    if (!k) {
+      mark(side * 29, -1800, 0.9, 3596);
+      for (let j = 0; j < 60; j++) {
+        point(side * 30, 0.5, -30 - j * 60, 0xfff6d0);
+        point(-190 + side * 17, 0.44, -110 - j * 56, 0x438aff);
+      }
+    }
+  }
+  for (let i = -7; i <= 7; i++) point(i * 4, 0.32, end, 0x34ff91);
+  for (let j = 1; j <= 26; j++)
+    for (let x = -1; x <= 1; x++)
+      point(x * 3, 0.46, end - dir * j * 30, 0xffe19a);
+}
+for (let j = 145; j < 3480; j += 60) {
+  mark(0, -j, 1.1, 30);
+  point(0, 0.25, -j, 0xffffff);
+}
+for (let i = 0; i < 220; i++) {
+  let z = 140 + rand() * 410;
+  road(
+    (rand() - 0.5) * 10,
+    -z,
+    0.06 + rand() * 0.27,
+    6 + rand() * 24,
+    0x353c46,
+    0.092,
+  );
+}
+const papi = [];
+for (let i = 0; i < 4; i++) {
+  const m = ball(
+    airport,
+    mat(0xffffff, false).clone(),
+    -48 - i * 8,
+    1.3,
+    -300,
+    1.1,
+    0.75,
+    0.84,
+  );
+  papi.push(m);
+}
+function building(x, z, w, h, l, c) {
+  bb(c, x, h / 2, z, w, h, l);
+  obstacles.push([x, z, w / 2, l / 2, h]);
+  bb(0xc5cbd0, x, h + 0.55, z, w + 3, 1.1, l + 3);
+}
+building(-530, -1160, 125, 25, 1460, 0x3f6576);
+for (let j = 0; j < 72; j++) {
+  let z = -451 - j * 20;
+  bb(white, -466, 12, z, 2, 25, 1.3);
+  bb(mat(0xffd998, false), -465, 16, z, 1, 4, 17, 0, nightLights);
+}
+for (let y of [7, 14, 21]) bb(0x8498a5, -464, y, -1160, 2, 1, 1460);
+for (let j = 0; j < 16; j++) {
+  let z = -490 - j * 90;
+  bb(0xc8d0d3, -439, 6, z, 57, 5, 7);
+  bb(0x26475d, -439, 6, z + 3.6, 50, 2, 1);
+  bb(0xe2e2dc, -409, 6, z, 7, 6, 9);
+  bb(dark, -417, 2, z, 2, 5, 2);
+  mark(-362, z, 88, 0.44, yellow);
+  bb(0xf6eee1, -436, 1.3, z + 25, 6, 2.6, 3);
+  bb(0xe8b235, -431, 1, z + 25, 3, 2, 3);
+  point(-465, 28, z, 0xff9754);
+  obstacles.push([-437, z, 31, 5, 10]);
+}
+for (let i = 0; i < 6; i++) {
+  let z = -2180 - i * 190;
+  building(-515, z, 128, 32, 150, 0x9fabb4);
+  bb(0x496579, -450, 14, z, 2, 27, 139);
+  for (let j = 0; j < 8; j++) bb(0x9aaebb, -448, 14, z - 63 + j * 18, 1, 27, 1);
+}
+for (let i = 0; i < 15; i++)
+  building(-740, -200 - i * 208, 75, 9 + rand() * 12, 70, 0x929da5);
+const towerX = -369,
+  towerZ = -1950;
+cylinder(airport, 0xbccbd4, towerX, 35, towerZ, 8, 70, 10, 0.76);
+cylinder(airport, dark, towerX, 71, towerZ, 7, 9, 10, 2.3);
+cylinder(airport, 0x3d7289, towerX, 80, towerZ, 15, 11, 10, 1.17);
+cylinder(airport, white, towerX, 86, towerZ, 19, 2, 10);
+cylinder(airport, silver, towerX, 93, towerZ, 0.67, 14);
+point(towerX, 101, towerZ, 0xff2b23);
+obstacles.push([towerX, towerZ, 16, 16, 100]);
+for (let z = -100; z > -3700; z -= 180) {
+  bb(0x575f61, -807, 0.15, z, 14, 0.15, 181);
+  bb(0xe9da95, -807, 0.25, z, 0.44, 0.1, 68);
+}
+const lightsGeo = new T.BufferGeometry();
+lightsGeo.setAttribute("position", new T.Float32BufferAttribute(lightPts, 3));
+lightsGeo.setAttribute("color", new T.Float32BufferAttribute(lightCol, 3));
+const points = new T.Points(
+  lightsGeo,
+  new T.PointsMaterial({
+    size: 3.1,
+    sizeAttenuation: false,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+  }),
+);
+airport.add(points);
+bake();
+const shadow = flat(
+  scene,
+  new T.MeshBasicMaterial({
+    map: glowTex,
+    color: 0x000714,
+    opacity: 0.78,
+    transparent: true,
+    depthWrite: false,
+  }),
+  0,
+  0.17,
+  0,
+  31,
+  41,
+);
+shadow.rotation.x = -PI / 2;
+const headlight = new T.SpotLight(0xfff6d5, 0, 320, 0.24, 0.6, 1.4);
+scene.add(headlight, headlight.target);
+function environment() {
+  const tm = selected[3],
+    we = selected[2],
+    night = tm === 3,
+    over = we === 2;
+  let a = [0xfbaf82, 0xc8e4f7, 0xffb07e, 0x253959][tm],
+    b = [0x496da3, 0x0961aa, 0x35356e, 0x02081c][tm];
+  if (over && !night) {
+    a = 0xbac8d3;
+    b = 0x586f87;
+  }
+  skyU.hor.value.set(a);
+  skyU.zen.value.set(b);
+  skyU.sun.value
+    .set(
+      tm === 1 ? -0.65 : 0.28,
+      [0.12, 0.66, 0.096, 0.52][tm],
+      mode === "menu" ? -0.38 : -0.92,
+    )
+    .normalize();
+  skyU.power.value = night ? 0.1 : over ? 0.23 : 1;
+  skyU.tint.value.set(tm === 1 ? 0xfff0db : 0xffa056);
+  scene.fog = new T.FogExp2(a, we === 5 ? 0.00069 : over ? 0.000165 : 0.000063);
+  seaU.water.value.set(night ? 0x061525 : tm === 1 ? 0x075e83 : 0x293f67);
+  seaU.haze.value.set(a);
+  sun.color.set([0xffc395, 0xfff4dc, 0xffac69, 0x98bbff][tm]);
+  sun.intensity = night ? 0.36 : over ? 0.8 : 2.25;
+  ambient.intensity = night ? 0.45 : tm === 1 ? 1.84 : 1.5;
+  ambient.color.set(night ? 0x7495dc : 0xd7ebff);
+  ambient.groundColor.set(night ? 0x586589 : 0xadbed2);
+  nightLights.visible = tm !== 1 || we === 5;
+  points.material.opacity = night ? 1 : tm !== 1 || we === 5 ? 0.85 : 0.34;
+  points.material.size = night ? 4 : 2.4;
+  clouds.forEach((m, i) => {
+    m.visible = i < [6, 63, 100, 56, 77, 39][we] * [0.52, 0.78, 1][quality];
+    m.material.color.set(night ? 0x344666 : tm === 1 ? 0xfffcfa : 0xffb89c);
+    m.material.opacity = over ? 0.93 : 0.85;
+  });
+  trees.visible = quality > 0;
+  renderer.shadowMap.enabled = quality > 0 && !night;
+  renderer.shadowMap.needsUpdate = true;
+  resize();
+}
+function resize() {
+  W = innerWidth;
+  H = innerHeight;
+  ratio = W / H;
+  const px =
+    Math.min(
+      devicePixelRatio || 1,
+      [0.88, 1.22, 1.6][quality],
+      Math.sqrt([950000, 1510000, 2250000][quality] / (W * H)),
+    ) * scale;
+  renderer.setSize(Math.max(2, rr(W * px)), Math.max(2, rr(H * px)), false);
+  let cp = Math.min(devicePixelRatio || 1, 1.5);
+  $("panel").width = rr(W * cp);
+  $("panel").height = rr(H * cp);
+  ctx.setTransform(cp, 0, 0, cp, 0, 0);
+  cam.aspect = ratio;
+  cam.updateProjectionMatrix();
+}
+window.addEventListener("resize", () => {
+  resize();
+  if (W < H && mode === "flight" && !modal) pause();
+});
+// Flight dynamics. SI units inside the solver, cockpit units at the display boundary.
+let input = { x: 0, y: 0, r: 0, b: false, rev: false },
+  keys = {},
+  touches = new Map();
+const flapDefs = [0, 0.36, 0.69, 1],
+  flapNames = ["0", "1", "2", "FULL"];
+function initial(sc) {
+  let final = sc >= 3,
+    stand = sc === 1,
+    cruise = sc === 2,
+    wx = selected[2],
+    fast = sc === 11,
+    vel = fast ? 81 : 72.4,
+    wind = wx === 3 ? 8.23 : wx === 4 ? 3 : 0,
+    head = wx === 3 ? 2 : wx === 4 ? 4 : 0,
+    alt = final ? 173 : cruise ? 1560 : 3.31,
+    f = final ? (fast ? 0.36 : 1) : cruise ? 0 : 0.36,
+    cmd = final ? (fast ? 0.275 : 0.354) : cruise ? 0.37 : 0,
+    n = 0.21 + cmd * 0.79;
+  let a = {
+    sc,
+    x: stand ? -355 : cruise ? 1450 : 0,
+    y: alt,
+    z: stand ? -170 : cruise ? 5000 : final ? 2940 : -69,
+    vx: 0,
+    vy: final ? -(vel - head) * 0.0524 : 0,
+    vz: final ? -Math.sqrt(vel * vel - wind * wind) + head : cruise ? -144 : 0,
+    pitch: final ? (fast ? 0.081 : 0.047) : cruise ? 0.0358 : 0,
+    bank: 0,
+    psi: stand ? PI / 2 : final ? -Math.asin(wind / vel) : 0,
+    pr: 0,
+    br: 0,
+    yr: 0,
+    wind,
+    head,
+    gust: 0,
+    wt: 0,
+    wx,
+    ias: final ? vel * K : cruise ? 258 : 0,
+    gs: 0,
+    vs: final ? -735 : 0,
+    aoa: 0,
+    thr: cmd,
+    eng: [sc === 10 ? 0 : n, n],
+    power: [0, 0],
+    fault: sc === 10,
+    gear: cruise ? 0 : 1,
+    gCmd: !cruise,
+    flap: f,
+    fCmd: final ? (fast ? 1 : 3) : cruise ? 0 : 1,
+    sp: 0,
+    spCmd: 0,
+    rev: 0,
+    brake: 0,
+    ground: !final && !cruise,
+    ap: false,
+    hdg: true,
+    alt: true,
+    tgtH: 90,
+    tgtA: cruise ? 5100 : final ? 600 : 3000,
+    lights: { nav: true, landing: !cruise, beacon: true, strobe: true },
+    t: 0,
+    spin: 0,
+    rotation: 0,
+    compress: !final && !cruise ? 0.18 : 0,
+    stall: false,
+    warning: "",
+    notice: "",
+    until: 0,
+    dead: "",
+    td: null,
+    stable: 0,
+    eval: 0,
+    speedError: 0,
+    report: false,
+    airborne: final || cruise,
+    missed: false,
+    lowest: alt,
+    goComplete: false,
+    nextWarn: 0,
+    ax: 0,
+    ay: 0,
+    az: 0,
+    load: 1,
+  };
+  return a;
+}
+const R = V(),
+  U = V(),
+  F = V(),
+  air = V(),
+  liftDir = V(),
+  acc = V(),
+  quat = new T.Quaternion(),
+  angles = new T.Euler(0, 0, 0, "YXZ");
+function axes(a) {
+  quat.setFromEuler(angles.set(a.pitch, -a.psi, -a.bank, "YXZ"));
+  F.set(0, 0, -1).applyQuaternion(quat);
+  R.set(1, 0, 0).applyQuaternion(quat);
+  U.set(0, 1, 0).applyQuaternion(quat);
+}
+function note(msg, secs = 3) {
+  s.notice = msg;
+  s.until = s.t + secs;
+}
+function apToggle() {
+  if (!s.ap && (s.ground || s.y < 32 || s.stall)) {
+    note("AP unavailable below 100 ft AGL or in stall");
+    return;
+  }
+  if (!s.hdg && !s.alt) s.hdg = s.alt = true;
+  s.ap = !s.ap;
+  note(s.ap ? "Autopilot engaged · Manage thrust manually" : "Autopilot off");
+  tone(800, 0.12);
+  drawer();
+}
+function gearToggle() {
+  if (s.ground) {
+    note("Gear locked · Weight on wheels");
+    return;
+  }
+  s.gCmd = !s.gCmd;
+  noiseEvent(0.65, 0.14, 440);
+}
+function flapsStep(d) {
+  if (s.sc === 11 && d > 0 && s.fCmd === 1) {
+    note("Flaps restricted to 1");
+    return;
+  }
+  let f = cl(s.fCmd + d, 0, s.sc === 11 ? 1 : 3);
+  if (f !== s.fCmd) noiseEvent(0.8, 0.075, 870);
+  s.fCmd = f;
+}
+function speedbrake() {
+  s.spCmd = (s.spCmd + 1) % 3;
+  noiseEvent(0.4, 0.12, 620);
+}
+function end(reason) {
+  s.dead = reason;
+  if (!diagnosing) {
+    noiseEvent(0.7, 0.32, 210);
+    results();
+  }
+}
+const down = (k) => (keys[k] ? 1 : 0);
+function step(dt) {
+  let a = s;
+  if (a.dead) return;
+  a.t += dt;
+  let pitchIn = cl(input.y + down("KeyS") - down("KeyW"), -1, 1),
+    rollIn = cl(input.x + down("KeyD") - down("KeyA"), -1, 1),
+    rud = cl(input.r + down("KeyE") - down("KeyQ"), -1, 1),
+    brake = input.b || keys.KeyB,
+    reversing = input.rev || keys.KeyR;
+  if (keys.ShiftLeft || keys.ShiftRight) a.thr = cl(a.thr + dt * 0.33);
+  if (keys.ControlLeft || keys.ControlRight) a.thr = cl(a.thr - dt * 0.33);
+  if (
+    a.ap &&
+    (Math.abs(pitchIn) > 0.24 ||
+      Math.abs(rollIn) > 0.24 ||
+      a.stall ||
+      a.ground ||
+      a.y < 28)
+  ) {
+    a.ap = false;
+    note("AP disconnected");
+    tone(520, 0.24);
+    if (!diagnosing) drawer();
+  }
+  let turbulence = a.wx === 4 ? 1 : a.wx === 3 ? 0.19 : 0,
+    t = a.t,
+    gust =
+      turbulence *
+      (Math.sin(1.8 * t) +
+        0.68 * Math.sin(4.27 * t) +
+        0.45 * Math.sin(7.43 * t));
+  a.gust = gust;
+  a.wt = a.wind + turbulence * 2.4 * Math.sin(t * 1.37);
+  let upwind = gust * 1.35 * cl(a.y / 15);
+  axes(a);
+  air.set(a.vx - a.wt, a.vy - upwind, a.vz - a.head);
+  let v = air.length(),
+    rho = Math.exp(-a.y / 9400),
+    q = (0.5 * 1.225 * rho * v * v * 122.6) / 63000,
+    forward = air.dot(F),
+    alpha = Math.atan2(-air.dot(U), Math.max(6, forward)),
+    beta = Math.asin(cl(air.dot(R) / Math.max(8, v), -1, 1));
+  a.aoa = alpha;
+  a.ias = v * Math.sqrt(rho) * K;
+  a.gs = Math.hypot(a.vx, a.vz);
+  a.vs = a.vy * FT * 60;
+  a.gear = approach(a.gear, a.gCmd ? 1 : 0, dt / 5);
+  a.flap = approach(a.flap, flapDefs[a.fCmd], dt * 0.12);
+  a.sp = approach(a.sp, a.spCmd * 0.5, dt * 1.25);
+  a.brake = approach(a.brake, brake && a.ground ? 1 : 0, dt * 2.7);
+  let reverse = !!(reversing && a.ground && a.gear > 0.99 && a.gs > 2);
+  if (reverse) a.thr = 0;
+  a.rev = approach(a.rev, reverse ? 1 : 0, dt * 1.6);
+  let thrust = 0;
+  for (let j = 0; j < 2; j++) {
+    let target =
+      j === 0 && a.fault ? 0 : 0.21 + 0.79 * (reverse ? 0.86 : a.thr);
+    a.eng[j] +=
+      (target - a.eng[j]) *
+      (1 - Math.exp(-dt * (target > a.eng[j] ? 0.76 : 1.05)));
+    a.power[j] = Math.max(0, a.eng[j] ** 2 - 0.04) * 1.042;
+    thrust += a.power[j] * 1.917 * Math.pow(rho, 0.72) * (1 - a.rev * 1.47);
+  }
+  let critical = 0.268 + 0.025 * a.flap,
+    excess = Math.max(0, Math.abs(alpha) - critical),
+    stall = cl(excess * 5),
+    groundEffect = cl(1 - (a.y - 3.3) / 17);
+  a.stall = !a.ground && v > 12 && (alpha > critical || alpha < -0.235);
+  let coeff =
+    (0.28 + 5.25 * cl(alpha, -0.25, critical) + 0.78 * a.flap) *
+    (1 - 0.77 * stall) *
+    (1 - 0.67 * a.sp) *
+    (1 + 0.055 * groundEffect);
+  let drag =
+    0.024 +
+    0.043 * coeff * coeff * (1 - 0.42 * groundEffect) +
+    0.017 * a.gear +
+    0.064 * a.flap +
+    0.11 * a.sp +
+    0.38 * stall +
+    0.25 * beta * beta;
+  let turnCmd = rollIn * 0.54,
+    pitchCmd = pitchIn * 0.21,
+    trim =
+      (9.81 / Math.max(0.85, q * Math.max(0.48, Math.cos(a.bank))) -
+        0.28 -
+        0.78 * a.flap) /
+      5.25,
+    autoPitch = a.ap && a.alt;
+  if (a.ap && a.hdg) {
+    let diff = wrap((a.tgtH - 90) * D - a.psi),
+      target = cl(diff * 1.36, -0.428, 0.428);
+    turnCmd = cl((target - a.bank) * 1.4, -0.34, 0.34);
+  }
+  if (autoPitch) {
+    let diff = a.tgtA / FT - (a.y + 9),
+      target = cl(
+        diff * 0.155,
+        -8.2,
+        Math.min(10, Math.max(-3, (a.ias - 129) * 0.25)),
+      );
+    let targetPitch = cl(
+      trim +
+        Math.asin(cl(target / Math.max(45, v), -0.23, 0.23)) +
+        0.004 * (target - a.vy),
+      -0.16,
+      0.24,
+    );
+    pitchCmd = cl((targetPitch - a.pitch) * 1.16, -0.1, 0.1);
+  }
+  let authority = cl(v / 65, 0.13, 1);
+  if (a.ground) {
+    turnCmd = -a.bank * 4;
+    pitchCmd =
+      a.gs < 55
+        ? -a.pitch * 2
+        : pitchIn * 0.196 * cl((a.gs - 55) / 15) -
+          (pitchIn <= 0.01 ? a.pitch * 1.25 : 0);
+    if (a.td) pitchCmd -= 0.037;
+  } else {
+    pitchCmd -= cl((alpha - critical + 0.016) * 1.2, 0, 0.32);
+    if (a.ias < 90) pitchCmd -= 0.085;
+    if (a.pitch > 0.41 && pitchCmd > 0) pitchCmd = 0;
+    if (a.pitch < -0.66 && pitchCmd < 0) pitchCmd = 0;
+  }
+  a.pr += ((pitchCmd * authority - a.pr) * 4.08 + gust * 0.013) * dt;
+  a.br += ((turnCmd * authority - a.br) * 3.45 + gust * 0.044) * dt;
+  a.pitch = cl(
+    a.pitch + a.pr * dt,
+    a.ground ? 0 : -1.22,
+    a.ground ? 0.196 : 1.22,
+  );
+  a.bank = cl(a.bank + a.br * dt, -1.42, 1.42);
+  let asymmetric = (a.power[0] - a.power[1]) * 0.15;
+  let yaw = a.ground
+    ? rud * cl(a.gs * 0.088, 0, cl(4.55 / Math.max(a.gs, 1), 0.052, 0.5)) +
+      asymmetric * 0.15
+    : (9.81 * Math.tan(a.bank)) / Math.max(35, v) +
+      rud * 0.21 +
+      beta * 1.35 +
+      asymmetric;
+  a.yr += (yaw - a.yr) * dt * 4;
+  a.psi = wrap(a.psi + a.yr * dt);
+  a.ax = cl(a.br / 0.54 + turnCmd * 0.48, -1, 1);
+  a.ay = cl(a.pr / 0.21 + pitchCmd, -1, 1);
+  a.az = rud;
+  let sin = Math.sin(a.psi),
+    cos = Math.cos(a.psi);
+  liftDir.crossVectors(R, air).normalize();
+  acc
+    .copy(F)
+    .multiplyScalar(thrust)
+    .addScaledVector(liftDir, q * coeff)
+    .addScaledVector(air, (-q * drag) / Math.max(v, 0.5))
+    .addScaledVector(R, cl(-q * 0.66 * beta, -6, 6));
+  a.load = acc.y / 9.81;
+  acc.y -= 9.81;
+  let contact = 3.31 + 1.96 * Math.sin(a.pitch);
+  if (a.ground) {
+    let speed = Math.max(0, a.vx * sin - a.vz * cos),
+      rollRes = 0.014 * Math.max(1, 9.81 - acc.y * 0.1) + 4.8 * a.brake;
+    speed = Math.max(0, speed + (acc.x * sin - acc.z * cos - rollRes) * dt);
+    a.vx = speed * sin;
+    a.vz = -speed * cos;
+    a.vy = 0;
+    a.y = contact;
+    if (acc.y > 0.14 && a.gs > 49) {
+      a.ground = false;
+      a.airborne = true;
+      a.td = null;
+      a.vy = Math.max(0.24, acc.y * 0.18);
+      a.y += 0.02;
+      a.lowest = 9999;
+      a.report = false;
+    }
+  } else {
+    a.vx += acc.x * dt;
+    a.vy += acc.y * dt;
+    a.vz += acc.z * dt;
+    a.y += a.vy * dt;
+    a.lowest = Math.min(a.lowest, a.y);
+    if (a.y > 38 && a.vy > 1 && a.thr > 0.82 && a.lowest < 80 && a.sc >= 3)
+      a.missed = true;
+    if (a.missed && a.y > 161 && a.sc === 9 && !a.goComplete) {
+      a.goComplete = true;
+      note("Go-around complete · Positive climb", 7);
+    }
+    if (a.y < 140 && a.y > 14 && a.vy < 0) {
+      a.eval += dt;
+      a.speedError += Math.abs(a.ias - (a.sc === 11 ? 157 : 140)) * dt;
+      if (
+        Math.abs(a.bank) < 8 * D &&
+        a.vy > -5.25 &&
+        a.vy < -0.7 &&
+        a.gear > 0.99
+      )
+        a.stable += dt;
+    }
+    if (a.y <= contact && a.vy <= 0) {
+      if (a.gear < 0.995) return end("Gear-up landing");
+      if (
+        a.vy < -6.2 ||
+        Math.abs(a.bank) > 0.184 ||
+        a.pitch < -0.09 ||
+        a.pitch > 0.235
+      )
+        return end("Excessive landing loads");
+      if (Math.abs(a.x) > 30 || a.z > 0 || a.z < -3600)
+        return end("Touchdown outside runway");
+      a.td = {
+        sink: -a.vy * FT * 60,
+        ias: a.ias,
+        x: Math.abs(a.x),
+        z: -a.z,
+        heading: Math.abs(wrap(a.psi)) / D,
+        config: a.flap >= (a.sc === 11 ? 0.35 : 0.68) && a.gear > 0.99,
+        dist: 0,
+        time: t,
+      };
+      a.ground = true;
+      a.ap = false;
+      a.vy = 0;
+      a.y = contact;
+      a.compress = 0.39;
+      noiseEvent(0.48, 0.33, 230);
+      note("Touchdown · Idle, spoilers, reverse and brakes", 5);
+    }
+  }
+  a.compress = approach(a.compress, a.ground ? 0.18 : 0, dt * 0.65);
+  a.x += a.vx * dt;
+  a.z += a.vz * dt;
+  if (a.ground) a.spin -= a.gs * dt;
+  a.rotation += dt * 35 * (a.eng[1] + 0.13);
+  if (a.ground && a.td && !a.report) {
+    a.td.dist += a.gs * dt;
+    if ((Math.abs(a.x) > 32 || a.z < -3600) && a.gs > 16)
+      return end("Runway excursion");
+    if (a.gs < 1.1) {
+      a.report = true;
+      if (!diagnosing) results();
+    }
+  }
+  if (a.ground && (a.z > 20 || a.z < -3630 || Math.abs(a.x) > 39) && a.gs > 35)
+    return end("Runway excursion");
+  if (a.y < 2300 && height(a.x, a.z) > a.y - 2.3) return end("Terrain impact");
+  if (a.y < 108)
+    for (const [x, z, w, l, h] of obstacles)
+      if (
+        Math.abs(a.x - x) < w + 12 &&
+        Math.abs(a.z - z) < l + 11 &&
+        a.y < h + 2
+      )
+        return end("Airport collision");
+  if (Math.hypot(a.x, a.z + 1800) > 22600)
+    return end("Outside the regional flight area");
+  a.warning = a.stall
+    ? "STALL · LOWER NOSE"
+    : a.ias > 350
+      ? "OVERSPEED"
+      : (a.ias > 180 && a.flap > 0.72) ||
+          (a.ias > 207 && a.flap > 0.4) ||
+          (a.ias > 235 && a.flap > 0.05)
+        ? "FLAP OVERSPEED"
+        : a.ias > 250 && a.gear > 0.15
+          ? "GEAR OVERSPEED"
+          : !a.ground && a.vy < -0.4 && a.y < 130 && a.gear < 0.999
+            ? "GEAR NOT DOWN"
+            : !a.ground && a.vy < -0.4 && a.y < 90 && a.flap < 0.32
+              ? "CHECK FLAPS"
+              : !a.ground && a.y < 155 && a.vy < -6
+                ? "SINK RATE"
+                : a.fault
+                  ? "ENG 1 FAIL"
+                  : a.sc === 11
+                    ? "FLAPS LIMITED"
+                    : Math.hypot(a.x, a.z + 1800) > 20200
+                      ? "REGION EDGE · TURN BACK"
+                      : "";
+  if (a.warning && t > a.nextWarn) {
+    tone(a.stall ? 390 : 739, 0.2);
+    a.nextWarn = t + (a.fault || a.sc === 11 ? 9 : 1.35);
+  }
+}
+function scoring(a) {
+  const t = a.td;
+  if (!t) return null;
+  let parts = [
+    (20 * a.stable) / Math.max(0.1, a.eval),
+    15 * cl(1 - (a.eval ? a.speedError / a.eval : Math.abs(t.ias - 140)) / 24),
+    15 * cl(1 - t.x / 22 - t.heading / 32),
+    20 * cl(1 - Math.max(0, t.sink - 100) / 875),
+    10 * cl(1 - Math.abs(t.z - 300) / 620),
+    t.config ? 10 : 0,
+    10 * cl((3600 - t.z - t.dist) / 340),
+  ].map(rr);
+  let total = parts.reduce((p, q) => p + q, 0);
+  return {
+    parts,
+    total,
+    rating:
+      total >= 95
+        ? "Exceptional"
+        : total >= 85
+          ? "Excellent"
+          : total >= 75
+            ? "Good"
+            : total >= 60
+              ? "Satisfactory"
+              : "Needs improvement",
+  };
+}
+// Web Audio synthesis
+let ac,
+  master,
+  buffer,
+  audioLayers = [];
+function audioInit() {
+  if (!sound) return;
+  try {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      master = ac.createGain();
+      master.gain.value = 0;
+      master.connect(ac.destination);
+      buffer = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+      let d = buffer.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < 10; i++) {
+        let f = ac.createBiquadFilter(),
+          gain = ac.createGain(),
+          o = i < 6 ? ac.createBufferSource() : ac.createOscillator();
+        if (i < 6) {
+          o.buffer = buffer;
+          o.loop = true;
+          f.type = "lowpass";
+        } else {
+          o.type = i < 8 ? "sine" : "triangle";
+          f.type = "lowpass";
+          f.frequency.value = 1800;
+        }
+        gain.gain.value = 0;
+        o.connect(f).connect(gain).connect(master);
+        o.start();
+        audioLayers.push({ o, f, gain });
+      }
+    }
+    ac.resume();
+  } catch (e) {
+    sound = false;
+  }
+}
+function noiseEvent(d, g, hz, wave = false) {
+  if (!ac || !sound || diagnosing) return;
+  let o = wave ? ac.createOscillator() : ac.createBufferSource(),
+    f = ac.createBiquadFilter(),
+    gain = ac.createGain(),
+    t = ac.currentTime;
+  if (wave) o.frequency.value = hz;
+  else o.buffer = buffer;
+  f.frequency.value = wave ? 3000 : hz;
+  gain.gain.setValueAtTime(g, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(f).connect(gain).connect(master);
+  o.start();
+  o.stop(t + d);
+}
+function tone(hz, d) {
+  noiseEvent(d, 0.086, hz, true);
+}
+function audioFrame() {
+  if (!ac) return;
+  let t = ac.currentTime;
+  master.gain.setTargetAtTime(
+    !sound || mode !== "flight" || modal ? 0 : view < 3 ? 0.52 : 0.84,
+    t,
+    0.07,
+  );
+  if (!s) return;
+  audioLayers.forEach(({ o, f, gain }, i) => {
+    let n = s.eng[i % 2],
+      a =
+        i < 2
+          ? 0.28 * n
+          : i === 2
+            ? 0.08 * cl(s.ias / 210)
+            : i === 3
+              ? 0.14 * cl(s.gs / 49) * (s.ground ? 1 : 0)
+              : i === 4
+                ? 0.28 * s.rev
+                : i === 5
+                  ? (s.gear > 0 && s.gear < 1) ||
+                    Math.abs(flapDefs[s.fCmd] - s.flap) > 0.001
+                    ? 0.025
+                    : 0
+                  : i < 8
+                    ? 0.015 * n
+                    : 0.012 * n;
+    gain.gain.setTargetAtTime(a, t, 0.07);
+    if (i < 6)
+      f.frequency.setTargetAtTime(
+        i < 2
+          ? 82 + 485 * n
+          : i === 2
+            ? 1700
+            : i === 3
+              ? 200
+              : i === 4
+                ? 1190
+                : 730,
+        t,
+        0.1,
+      );
+    else
+      o.frequency.setTargetAtTime(
+        (i < 8 ? 45 + 105 * n : 290 + n * 890) + i * 1.7,
+        t,
+        0.05,
+      );
+  });
+}
+// Cockpit instruments
+let hot = [],
+  lookX = 0,
+  lookY = 0,
+  orbit = -0.64,
+  elev = 0.26,
+  dist = 52,
+  camMove = 0,
+  fromPos = V(),
+  fromQuat = new T.Quaternion(),
+  fromFov = 55,
+  fromOff = 0,
+  off = 0;
+const cg = ctx;
+function rect(x, y, w, h, c, r = 0) {
+  cg.fillStyle = c;
+  if (!r) cg.fillRect(x, y, w, h);
+  else {
+    cg.beginPath();
+    cg.roundRect(x, y, w, h, r);
+    cg.fill();
+  }
+}
+function line(x, y, X, Y, c, w = 1) {
+  cg.strokeStyle = c;
+  cg.lineWidth = w;
+  cg.beginPath();
+  cg.moveTo(x, y);
+  cg.lineTo(X, Y);
+  cg.stroke();
+}
+function text(
+  t,
+  x,
+  y,
+  size,
+  c = "#f4faff",
+  align = "center",
+  font = "monospace",
+) {
+  cg.fillStyle = c;
+  cg.font = `bold ${size}px ${font}`;
+  cg.textAlign = align;
+  cg.textBaseline = "middle";
+  cg.fillText(t, x, y);
+}
+function arc(x, y, r, a, b, c, l = 1) {
+  cg.beginPath();
+  cg.arc(x, y, r, a, b);
+  cg.strokeStyle = c;
+  cg.lineWidth = l;
+  cg.stroke();
+}
+function gradient(x, y, X, Y, ...cs) {
+  let g = cg.createLinearGradient(x, y, X, Y);
+  cs.forEach((c, i) => g.addColorStop(i / (cs.length - 1), c));
+  return g;
+}
+function region(x, y, w, h, fn) {
+  hot.push({ m: cg.getTransform().inverse(), x, y, w, h, fn });
+}
+const cyan = "#48e1ff",
+  green = "#66ffa6",
+  amber = "#ffbd50";
+function instrument(x, y, w, h, draw) {
+  cg.save();
+  cg.translate(x, y);
+  cg.scale(w / 224, h / 212);
+  rect(-6, -5, 236, 224, "#131b22", 10);
+  rect(-4, -3, 232, 220, "#56626b", 9);
+  rect(-1, 0, 226, 215, "#080e14", 6);
+  rect(4, 5, 216, 202, "#020b11", 5);
+  cg.beginPath();
+  cg.rect(4, 5, 216, 202);
+  cg.clip();
+  draw();
+  cg.restore();
+}
+function pfd() {
+  const a = s;
+  cg.save();
+  cg.beginPath();
+  cg.rect(36, 27, 140, 140);
+  cg.clip();
+  cg.translate(106, 97);
+  cg.rotate(-a.bank);
+  cg.translate(0, (a.pitch / D) * 3.8);
+  rect(-400, -580, 800, 580, gradient(0, -130, 0, 0, "#1344a0", "#258edf"));
+  rect(-400, 0, 800, 520, gradient(0, 0, 0, 160, "#99602d", "#572a16"));
+  line(-400, 0, 400, 0, "white", 2);
+  for (let i = -18; i <= 18; i++) {
+    if (i === 0) continue;
+    let y = -i * 19,
+      w = i % 2 === 0 ? 25 : 12;
+    line(-w, y, w, y, "white", 1.4);
+    if (w === 25) text(Math.abs(i * 5), 35, y, 10);
+  }
+  cg.restore();
+  for (let i = -6; i <= 6; i++) {
+    let th = (i * PI) / 18;
+    line(
+      106 + 58 * Math.sin(th),
+      96 - 58 * Math.cos(th),
+      106 + 65 * Math.sin(th),
+      96 - 65 * Math.cos(th),
+      "white",
+      1.45,
+    );
+  }
+  for (let d of [-1, 1]) {
+    line(106 + 45 * d, 97, 106 + 17 * d, 97, "#ffda14", 4);
+    line(106 + 17 * d, 97, 106 + 17 * d, 105, "#ffda14", 3);
+  }
+  rect(103, 94, 6, 6, "#ffe13f");
+  rect(5, 23, 33, 145, "#283947");
+  rect(168, 23, 40, 145, "#293c4b");
+  for (let i = -5; i <= 5; i++) {
+    let n = Math.floor(a.ias / 10) * 10 + i * 10,
+      h = 96 + (a.ias - n) * 1.61;
+    if (n >= 0 && h < 160 && h > 30) {
+      text(n, 28, h, 11, "white", "right");
+      line(31, h, 38, h, "white");
+    }
+    let alt = (a.y + 9) * FT,
+      b = Math.floor(alt / 100) * 100 + i * 100;
+    h = 96 + (alt - b) * 0.184;
+    if (b >= 0 && h < 160 && h > 30) {
+      text(b, 206, h, 10, "white", "right");
+      line(168, h, 174, h, "white");
+    }
+  }
+  rect(5, 86, 39, 23, "#051213");
+  rect(164, 86, 46, 23, "#051213");
+  text(rr(a.ias), 24, 98, 16, green);
+  text(rr((a.y + 9) * FT), 187, 98, 14, green);
+  line(214, 98, 214, 98 - cl(a.vs / 2700, -1, 1) * 58, green, 4);
+  text(a.ap ? "AP 1" : "MAN", 33, 14, 11, a.ap ? green : "white");
+  text(a.ap && a.hdg ? "HDG " + pad(a.tgtH) : "ROLL", 94, 14, 11, green);
+  text(a.ap && a.alt ? "ALT " + a.tgtA : "PITCH", 173, 14, 11, green);
+  text("IAS", 22, 177, 10, cyan);
+  text("VS " + (a.vs > 0 ? "+" : "") + rr(a.vs), 176, 177, 11, green);
+  text(pad(hd(a.psi)) + "°", 99, 180, 16, "#ffdc35");
+  text(
+    "P " + (a.pitch / D).toFixed(1) + "°  BANK " + rr(a.bank / D) + "°",
+    109,
+    197,
+    11,
+    "#d4e9ff",
+  );
+}
+function nav() {
+  let a = s,
+    x = 111,
+    y = 105,
+    brg = Math.atan2(-a.x, a.z + 300),
+    range = Math.hypot(a.x, a.z + 300),
+    rad = 73;
+  for (let r of [35, rad]) arc(x, y, r, 0, 2 * PI, "#4a6478");
+  for (let i = 0; i < 36; i++) {
+    let h = (i * PI) / 18 - a.psi - PI / 2;
+    let pt = (r) => [x + Math.sin(h) * r, y - Math.cos(h) * r];
+    line(...pt(rad - 4), ...pt(rad), "#e1eff5", 1.45);
+    if (i % 3 === 0) text(i === 0 ? "N" : i, ...pt(rad + 9), 10);
+  }
+  let z = cl(63 / Math.max(2350, range), 0.002, 0.024);
+  cg.save();
+  cg.translate(x, y);
+  cg.rotate(-a.psi);
+  let rx = -a.x * z,
+    rz = -a.z * z;
+  line(rx, rz, rx, rz - 3600 * z, "white", 3);
+  cg.setLineDash([4, 3]);
+  line(rx, rz, rx, rz + 210 * z * 20, cyan);
+  cg.restore();
+  let dir = brg - a.psi;
+  line(x, y, x + Math.sin(dir) * 60, y - Math.cos(dir) * 60, "#58efaf");
+  line(110, 92, 110, 119, "#ffdc2b", 3);
+  line(98, 103, 122, 103, "#ffdc2b", 3);
+  line(105, 116, 115, 116, "#ffdc2b", 3);
+  text("GS " + rr(a.gs * K), 12, 14, 12, green, "left");
+  text("09 " + (range / 1852).toFixed(1) + " NM", 213, 14, 11, cyan, "right");
+  text(
+    "TRK " + pad(a.gs < 1 ? hd(a.psi) : hd(Math.atan2(a.vx, -a.vz))),
+    10,
+    181,
+    11,
+    green,
+    "left",
+  );
+  text("BRG " + pad(hd(brg)), 214, 181, 11, cyan, "right");
+  text(
+    "WIND " +
+      pad(hd(Math.atan2(-a.wt, a.head))) +
+      "° / " +
+      rr(Math.hypot(a.wt, a.head) * K) +
+      " KT",
+    112,
+    197,
+    11,
+  );
+}
+function engineDisplay() {
+  let a = s;
+  text("N1  %", 111, 16, 12, cyan);
+  for (let i = 0; i < 2; i++) {
+    let x = 58 + i * 106,
+      n = a.eng[i];
+    arc(x, 65, 33, PI, 2 * PI, "#8295a6", 4);
+    arc(x, 65, 33, PI, PI * (1 + n), green, 4);
+    line(
+      x,
+      65,
+      x - 32 * Math.cos(PI * n),
+      65 - 32 * Math.sin(PI * n),
+      green,
+      2.4,
+    );
+    text(
+      i === 0 && a.fault ? "FAIL" : (n * 100).toFixed(1),
+      x,
+      79,
+      15,
+      n ? green : amber,
+    );
+    text(rr(a.power[i] * 100) + "%", x, 104, 14, green);
+  }
+  text("THR", 111, 104, 11, cyan);
+  line(13, 119, 210, 119, "#445366");
+  let gear = a.gear > 0.99 ? "DOWN" : a.gear === 0 ? "UP" : "TRANSIT";
+  for (let [i, label, value] of [
+    [0, "GEAR", gear],
+    [1, "FLAPS", rr(a.flap * 100) + "%"],
+    [2, "SPLR", rr(a.sp * 100) + "%"],
+    [3, "THR LVR", rr(a.thr * 100) + "%"],
+  ]) {
+    text(label, 17, 135 + i * 19, 12, cyan, "left");
+    text(
+      value,
+      199,
+      135 + i * 19,
+      13,
+      value === "TRANSIT" ? amber : green,
+      "right",
+    );
+  }
+  region(5, 124, 214, 20, gearToggle);
+  region(5, 162, 214, 19, speedbrake);
+}
+function dashboard() {
+  cg.clearRect(0, 0, W, H);
+  hot = [];
+  if (view > 2 || mode !== "flight") return;
+  let a = s,
+    b = Math.min(1, camMove * 4),
+    dx = lookX * W * 0.83,
+    dy = lookY * H * 0.94;
+  cg.save();
+  cg.globalAlpha = b;
+  cg.translate(
+    W * 0.5 - dx,
+    H * 0.52 + dy + Math.sin(clock * 33) * 0.24 + (a.compress > 0.2 ? 4 : 0),
+  );
+  let z = [1, 1.34, 0.88][view];
+  cg.scale((W / 1200) * z, (H / 680) * z);
+  cg.translate(-600, view === 1 ? -136 : 0);
+  let light = selected[3] === 3 ? "#233143" : "#667c8d",
+    edge = gradient(0, -35, 0, 140, "#30404d", "#0e1925", "#384858", "#172737");
+  for (let i of [-1, 1]) {
+    cg.save();
+    cg.translate(600 + i * 485, 0);
+    cg.scale(i, 1);
+    cg.beginPath();
+    cg.moveTo(-40, 34);
+    cg.lineTo(-182, -540);
+    cg.lineTo(-112, -540);
+    cg.lineTo(37, 35);
+    cg.fillStyle = "#101b24";
+    cg.fill();
+    line(-8, 21, -154, -540, light, 31);
+    line(1, 12, -143, -540, "#26333d", 10);
+    line(45, 33, 199, -161, "#131b21", 42);
+    line(45, 33, 199, -161, light, 28);
+    cg.restore();
+  }
+  cg.beginPath();
+  cg.moveTo(-200, 56);
+  cg.lineTo(154, 6);
+  cg.lineTo(255, -13);
+  cg.lineTo(948, -13);
+  cg.lineTo(1100, 17);
+  cg.lineTo(1460, 59);
+  cg.lineTo(1460, 600);
+  cg.lineTo(-200, 600);
+  cg.closePath();
+  cg.fillStyle = edge;
+  cg.fill();
+  line(250, -10, 951, -10, "#6c7b8a", 3);
+  rect(20, 68, 1160, 480, gradient(0, 70, 0, 370, light, "#30404f", "#132331"));
+  rect(225, -2, 749, 79, "#0c1621", 12);
+  rect(
+    231,
+    4,
+    737,
+    66,
+    gradient(0, 4, 0, 71, "#5b7081", "#34475a", "#223549"),
+    7,
+  );
+  function fcu(x, w, label, value, on, fn) {
+    rect(x, 10, w, 51, "#142332", 6);
+    rect(x + 3, 13, w - 6, 44, on ? "#144237" : "#253443", 4);
+    text(label, x + w / 2, 23, 11, "#d2e1ec", "center", "Arial");
+    text(value, x + w / 2, 43, 15, on ? green : "#ffc479");
+    region(x, 3, w, 65, fn);
+  }
+  fcu(
+    244,
+    82,
+    "LIGHTS",
+    a.lights.landing ? "LDG" : "OFF",
+    a.lights.landing,
+    () => (a.lights.landing = !a.lights.landing),
+  );
+  fcu(338, 71, "AP 1", a.ap ? "ON" : "OFF", a.ap, apToggle);
+  for (let [x, tag, val, on, kind] of [
+    [420, "HDG", pad(a.tgtH) + "°", a.hdg, "hdg"],
+    [666, "ALT", a.tgtA, a.alt, "alt"],
+  ]) {
+    for (let [l, d] of [
+      [x, -1],
+      [x + 169, 1],
+    ]) {
+      arc(l + 25, 36, 22, 0, PI * 2, "#0a141e", 7);
+      arc(l + 25, 36, 20, 0, PI * 2, "#8398a6", 3);
+      text(d > 0 ? "+" : "−", l + 25, 37, 25);
+      region(l, 2, 52, 66, () => target(kind, d));
+    }
+    fcu(x + 55, 109, tag, val, on, () => apMode(kind));
+  }
+  for (let x of [235, 958])
+    for (let y of [12, 58]) {
+      arc(x, y, 3, 0, PI * 2, "#101a21", 3);
+      line(x - 2, y, x + 2, y, "#8392a3");
+    }
+  instrument(251, 92, 222, 211, pfd);
+  instrument(489, 92, 222, 211, nav);
+  instrument(727, 92, 222, 211, engineDisplay);
+  for (let x of [62, 1044]) {
+    rect(x, 98, 95, 125, "#182533", 8);
+    for (let j = 0; j < 14; j++) rect(x + 7, 107 + j * 8, 81, 3, "#080e16");
+    text("DECOR", x + 45, 239, 10, "#bfd1dd");
+  }
+  for (let x of [192, 996]) {
+    rect(x, 102, 14, 158, "#0d1823", 4);
+    for (let j = 0; j < 11; j++)
+      line(x + 16, 105 + j * 15, x + 22, 105 + j * 15, "#abc2cd");
+    rect(x - 10, 231 - 119 * a.thr, 34, 21, "#acbdc8", 5);
+    text("THR", x + 7, 276, 11, cyan);
+  }
+  if (brightness < 1)
+    rect(-400, -12, 2000, 500, `rgba(0,4,12,${(1 - brightness) * 0.81})`);
+  cg.restore();
+}
+// Camera rig and control surfaces
+function switchView(i) {
+  fromPos.copy(cam.position);
+  fromQuat.copy(cam.quaternion);
+  fromFov = cam.fov;
+  fromOff = off;
+  view = i;
+  lookX = lookY = 0;
+  camMove = 0;
+  put("viewBtn", icon("cam") + views[i]);
+  show("drawer", false);
+}
+const dest = V(),
+  eye = new T.PerspectiveCamera(),
+  local = V(),
+  at = V(),
+  display = V(),
+  last = V(),
+  prev = { pitch: 0, bank: 0, psi: 0 };
+function render3D(dt, f) {
+  let menu = mode === "menu",
+    a = s;
+  camMove = cl(camMove + dt * 2.15);
+  if (menu) {
+    plane.position.set(2020, 1040 + Math.sin(clock * 0.36) * 0.46, -3450);
+    plane.rotation.set(
+      0.043,
+      -0.045,
+      0.125 + 0.017 * Math.sin(clock * 0.17),
+      "YXZ",
+    );
+    let h = cl(67 / ratio, 29, 63),
+      distance = 63;
+    dest
+      .set(-0.91, 0.137, -0.455)
+      .normalize()
+      .multiplyScalar(distance)
+      .add(plane.position);
+    eye.position.copy(dest);
+    eye.lookAt(plane.position);
+    cam.fov = (2 * Math.atan(h / (distance * 2))) / D;
+    off = -0.36;
+    cam.position.copy(dest);
+    cam.quaternion.copy(eye.quaternion);
+    craft.visible = true;
+  } else {
+    display.set(a.x, a.y, a.z).lerp(last, 1 - f);
+    plane.position.copy(display);
+    plane.rotation.set(
+      mix(prev.pitch, a.pitch, f),
+      -(prev.psi + wrap(a.psi - prev.psi) * f),
+      -mix(prev.bank, a.bank, f),
+      "YXZ",
+    );
+    let pitch = a.pitch,
+      yaw = a.psi;
+    let fov = [54, 39, 64, 55, 50, 58, 58, 19][view],
+      vibe = (a.ground ? a.gs * 0.00008 : 0.00055) + Math.abs(a.gust) * 0.001;
+    if (view <= 2) {
+      eye.position
+        .set(-0.52, 0.8, -14.8)
+        .applyQuaternion(plane.quaternion)
+        .add(display);
+      eye.quaternion.copy(plane.quaternion);
+      eye.rotateY(-lookX);
+      eye.rotateX(
+        lookY + (view === 1 ? -0.13 : 0) + vibe * Math.sin(29 * clock),
+      );
+      eye.rotateZ(0.002 * a.gust);
+    } else if (view === 3) {
+      local.set(0, 9, 47).applyAxisAngle(V(0, 1, 0), -yaw);
+      local.y -= Math.sin(pitch) * 12;
+      eye.position.copy(display).add(local);
+      eye.position.y = Math.max(5, eye.position.y);
+      at.set(Math.sin(yaw) * 8, 1, -Math.cos(yaw) * 8).add(display);
+      eye.lookAt(at);
+    } else if (view === 4) {
+      eye.position
+        .set(
+          Math.sin(orbit) * Math.cos(elev),
+          Math.sin(elev),
+          Math.cos(orbit) * Math.cos(elev),
+        )
+        .multiplyScalar(dist)
+        .applyAxisAngle(V(0, 1, 0), -yaw)
+        .add(display);
+      eye.position.y = Math.max(1.5, eye.position.y);
+      eye.lookAt(display);
+    } else if (view <= 6) {
+      let side = view === 5 ? -1 : 1;
+      eye.position
+        .set(side * 2.08, 0.5, -7)
+        .applyQuaternion(plane.quaternion)
+        .add(display);
+      at.set(side * 9, -1, 2.8)
+        .applyQuaternion(plane.quaternion)
+        .add(display);
+      eye.up.set(0, 1, 0).applyQuaternion(plane.quaternion);
+      eye.lookAt(at);
+      eye.up.set(0, 1, 0);
+    } else {
+      eye.position.set(towerX + 26, 82, towerZ);
+      eye.lookAt(display);
+      fov = cl(5100 / eye.position.distanceTo(display), 2.6, 58);
+    }
+    const t = camMove * camMove * (3 - 2 * camMove);
+    cam.position.copy(fromPos).lerp(eye.position, t);
+    cam.quaternion.copy(fromQuat).slerp(eye.quaternion, t);
+    cam.fov = mix(fromFov, fov, t);
+    off = mix(fromOff, 0, t);
+    craft.visible = view > 2 && cam.position.distanceTo(display) > 5;
+  }
+  cam.near = view === 7 ? 1.5 : menu ? 1 : 0.28;
+  cam.updateProjectionMatrix();
+  cam.projectionMatrix.elements[8] = off;
+  cam.projectionMatrix.elements[9] = menu
+    ? 0.012
+    : view === 0 || view === 2
+      ? -0.32
+      : view === 1
+        ? -0.47
+        : 0;
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  sky.position.copy(cam.position);
+  seaU.time.value = clock;
+  sun.position.copy(plane.position).addScaledVector(skyU.sun.value, 100);
+  sun.target.position.copy(plane.position);
+  for (let m of clouds)
+    if (m.visible)
+      m.position.x =
+        m.userData.x + ((clock * (selected[2] === 3 ? 12 : 4)) % 48000);
+  let g = menu ? 0 : a.gear,
+    fl = menu ? 0 : a.flap;
+  gearLegs.forEach(({ p, leg, nose, i, door }) => {
+    p.visible = g > 0.025;
+    door.visible = g > 0.02;
+    door.rotation.z = ((i || 1) * (1 - g) * PI) / 2;
+    door.scale.y = (nose ? 1.14 : 1.86) * g;
+    leg.position.y = menu ? 0 : a.compress;
+    leg.rotation.z = i * (g - 1) * 1.44;
+    leg.rotation.x = nose ? (1 - g) * 1.52 : 0;
+    leg.rotation.y = nose && !menu ? a.az * 0.35 : 0;
+  });
+  wheels.forEach(({ w, r }) => (w.rotation.x = menu ? 0 : a.spin / r));
+  fans.forEach(
+    (m, i) =>
+      (m.rotation.z = menu
+        ? clock * 12
+        : a.eng[i] > 0.01
+          ? a.rotation * (i ? 1 : 0.97)
+          : 0),
+  );
+  flaps.forEach((m) => {
+    m.rotation.x = fl * 0.14;
+    m.position.set(0, 0.28 * fl, 0.72 * fl);
+  });
+  spoilers.forEach((m) => (m.rotation.x = menu ? 0 : -a.sp * 0.96));
+  elevators.forEach((m) => (m.rotation.x = menu ? 0 : -a.ay * 0.37));
+  ailerons.forEach(
+    (m, i) => (m.rotation.x = menu ? 0 : (i ? -1 : 1) * a.ax * 0.52),
+  );
+  rudder.rotation.y = menu ? 0 : a.az * 0.47;
+  for (let { m, halo, type } of lamps) {
+    let on =
+      (menu || a.lights[type]) &&
+      (type === "strobe"
+        ? clock % 1.25 < 0.085
+        : type === "beacon"
+          ? clock % 1.12 < 0.18
+          : true);
+    m.visible = halo.visible = on;
+  }
+  shadow.visible = !menu && a.y < 40;
+  shadow.position.set(plane.position.x, 0.174, plane.position.z);
+  shadow.rotation.z = menu ? 0 : -a.psi;
+  shadow.material.opacity = menu ? 0 : 0.8 * cl(1 - a.y / 40);
+  headlight.intensity =
+    !menu && a.lights.landing && selected[3] !== 1 && a.y < 180 ? 3600 : 0;
+  if (headlight.intensity) {
+    headlight.position.copy(plane.position);
+    headlight.target.position
+      .set(0, -7, -94)
+      .applyQuaternion(plane.quaternion)
+      .add(plane.position);
+  }
+  if (!menu) {
+    let path = Math.atan2(a.y, Math.max(1, a.z + 300)) / D;
+    papi.forEach((m, i) => {
+      m.material.color.set(path > 2.51 + i * 0.325 ? 0xffffff : 0xff230b);
+      m.scale.setScalar(cl((a.z + 300) * 0.0016, 1, 5));
+    });
+  }
+  renderer.render(scene, cam);
+}
+function help() {
+  let a = s;
+  return a.t < a.until
+    ? a.notice
+    : a.ground
+      ? a.td
+        ? a.report
+          ? "Taxi clear or pause for the flight report"
+          : "Reduce thrust to idle · Hold BRAKE to stop"
+        : a.sc === 1 && a.x < -21
+          ? "Taxi on A · 15% thrust · Left rudder onto 09"
+          : a.ias < 130
+            ? "RWY 09   ·   Full thrust, pull back at 145 kt"
+            : a.ias < 144
+              ? "Prepare to rotate"
+              : "Rotate · Pull back gently to 10°"
+      : a.sc === 9 && !a.goComplete && a.y < 81
+        ? "Go around · Full thrust, pitch up to 12°"
+        : a.missed && !a.goComplete
+          ? "Positive climb · Gear up · Retract flaps in stages"
+          : a.vy > 0 && a.y > 13 && a.gear > 0.9 && a.thr > 0.75
+            ? "Positive climb · Retract gear"
+            : a.ias > 176 && a.flap > 0.1 && a.vy > 0
+              ? "Retract flaps in stages"
+              : a.z > -600 && a.vy < 0 && a.y < 16
+                ? "Flare · Idle thrust, ease the nose up"
+                : a.sc >= 3 && !a.missed && a.z > -300
+                  ? `RWY 09  ·  ${a.sc === 11 ? 157 : 140} kt  ·  3° glide  ·  ${rr((a.y - 3.31) * FT)} ft AGL`
+                  : a.t < 14 && a.sc === 2
+                    ? "Free flight · Use Systems to set autopilot"
+                    : a.t < 9
+                      ? "Keep wings level · Maintain climb"
+                      : "";
+}
+function instruments() {
+  let a = s;
+  put(
+    "tele",
+    [
+      [rr(a.ias), "IAS KT"],
+      [rr((a.y + 9) * FT), "ALT FT"],
+      [pad(hd(a.psi)) + "°", "HDG"],
+      [(a.vs > 0 ? "+" : "") + rr(a.vs), "VS FPM"],
+    ]
+      .map(([n, l]) => `<span><small>${l}</small>${n}</span>`)
+      .join(""),
+  );
+  let guide = help();
+  show("guide", !!guide);
+  put("guide", guide);
+  put("alarm", a.warning);
+  show("alarm", !!a.warning);
+  put(
+    "flag",
+    a.ap
+      ? "AP 1  " +
+          (a.hdg ? "HDG " + pad(a.tgtH) + "° " : "") +
+          (a.alt ? "ALT " + a.tgtA : "")
+      : "",
+  );
+  put("lever", rr(a.thr * 100) + "%");
+  $("lever").style.top = (1 - a.thr) * 100 + "%";
+  $("thfill").style.height = a.thr * 100 + "%";
+  put(
+    "gear",
+    "GEAR &nbsp; " +
+      (a.gear === 1 ? "● DOWN" : a.gear === 0 ? "UP" : rr(100 * a.gear) + "%"),
+  );
+  $("gear").classList.toggle("on", a.gear === 1);
+  $("gear").classList.toggle("amber", a.gear > 0 && a.gear < 1);
+  put(
+    "flabel",
+    "FLAPS<br>" + flapNames[a.fCmd] + (a.flap !== flapDefs[a.fCmd] ? " ⋯" : ""),
+  );
+  put("spl", "SPLR &nbsp; " + ["OFF", "HALF", "FULL"][a.spCmd]);
+  for (let [id, v] of [
+    ["spl", a.sp > 0.05],
+    ["brake", a.brake > 0.01],
+    ["rev", a.rev > 0.01],
+  ])
+    $(id).classList.toggle("on", v);
+  $("stick").firstChild.style.left = 50 + input.x * 34 + "%";
+  $("stick").firstChild.style.top = 50 + input.y * 34 + "%";
+  $("rud").querySelector(".nub").style.left = 50 + input.r * 35 + "%";
+  if (!$("drawer").hidden && $("liveSys"))
+    put(
+      "liveSys",
+      `N1 &nbsp; ${rr(a.eng[0] * 100)} / ${rr(a.eng[1] * 100)} % &nbsp; · &nbsp; AOA ${(a.aoa / D).toFixed(1)}°<br>THR ${rr(a.power[0] * 100)} / ${rr(a.power[1] * 100)} % &nbsp; · &nbsp; GS ${rr(a.gs * K)} kt`,
+    );
+}
+function apMode(k) {
+  s[k] = !s[k];
+  if (!s.alt && !s.hdg) s.ap = false;
+  drawer();
+}
+function target(k, d) {
+  if (k === "alt") s.tgtA = cl(s.tgtA + d * 100, 200, 30000);
+  else s.tgtH = (s.tgtH + 5 * d + 360) % 360;
+  drawer();
+}
+function drawer() {
+  if ($("drawer").hidden) return;
+  let a = s;
+  put(
+    "drawer",
+    `<button class="glass close" id="dclose">${icon("close")}</button><h3>Flight systems</h3><div class="row"><button id="ap" class="glass ${a.ap ? "on" : ""}">AP 1 · ${a.ap ? "ON" : "OFF"}</button><button id="capture" class="glass">Set current</button></div>` +
+      ["hdg", "alt"]
+        .map(
+          (k) =>
+            `<div class="aprow"><button class="glass ${a[k] ? "on" : ""}" id="${k}">${k.toUpperCase()}</button><button id="${k}dn" class="glass">−</button><b>${k === "hdg" ? pad(a.tgtH) + "°" : a.tgtA + " ft"}</b><button id="${k}up" class="glass">+</button></div>`,
+        )
+        .join("") +
+      `<div class="grid">${Object.keys(a.lights)
+        .map(
+          (k) =>
+            `<button class="glass ${a.lights[k] ? "on" : ""}" id="l${k}">${k.toUpperCase()}</button>`,
+        )
+        .join(
+          "",
+        )}</div><div class="setting">Panel light <input id="bright" type="range" min="25" max="100" value="${brightness * 100}"></div><p id="liveSys"></p><p>AP controls pitch and bank. Manage power manually. Tap gear or spoilers on the engine screen. Panel trim and grilles are decorative.</p>`,
+  );
+  click("dclose", () => show("drawer", false));
+  click("ap", apToggle);
+  click("capture", () => {
+    s.tgtA = cl(rr(((s.y + 9) * FT) / 100) * 100, 200, 30000);
+    s.tgtH = hd(s.psi);
+    drawer();
+  });
+  for (let k of ["hdg", "alt"]) {
+    click(k, () => apMode(k));
+    click(k + "dn", () => target(k, -1));
+    click(k + "up", () => target(k, 1));
+  }
+  for (let k of Object.keys(a.lights))
+    click("l" + k, () => {
+      s.lights[k] = !s.lights[k];
+      drawer();
+    });
+  $("bright").oninput = (e) => (brightness = +e.target.value / 100);
+}
+function resetInput() {
+  touches.clear();
+  keys = {};
+  input = { x: 0, y: 0, r: 0, b: false, rev: false };
+}
+function dialog(kind, title, content, close) {
+  resetInput();
+  modal = kind;
+  show("modal", true);
+  $("dialog").innerHTML =
+    `<header><h2>${title}</h2>${close ? `<button class="tool" id="dismiss">${icon("close")}</button>` : ""}</header>` +
+    content;
+  $("dialog").scrollTop = 0;
+  if (close) click("dismiss", close);
+}
+function dismiss() {
+  modal = "";
+  show("modal", false);
+}
+function pick(i) {
+  let labs = ["Select aircraft", "Choose scenario", "Weather", "Time of day"];
+  let names = choices[i];
+  let desc = [
+    [
+      "SKYBOUND Airways · Twin-engine narrow-body · 37.6 m length · 35.8 m span",
+    ],
+    descriptions,
+    [
+      "Light winds and open sky",
+      "Scattered coastal cumulus",
+      "Thicker cloud cover and diffuse light",
+      "16 kt crosswind from the left on runway 09",
+      "Gusts, vertical currents and variable wind",
+      "Reduced visibility on final",
+    ],
+    [],
+  ][i];
+  dialog(
+    "pick",
+    labs[i],
+    names
+      .map(
+        (n, j) =>
+          `<button id="opt${j}" class="opt ${selected[i] === j ? "sel" : ""}"><span>${n}${desc[j] ? `<small>${desc[j]}</small>` : ""}</span>${selected[i] === j ? icon("check") : ""}</button>`,
+      )
+      .join(""),
+    dismiss,
+  );
+  names.forEach((_, j) =>
+    click("opt" + j, () => {
+      selected[i] = j;
+      if (i === 1) {
+        if (j === 6) selected[2] = 3;
+        if (j === 7) selected[3] = 3;
+        if (j === 8) selected[2] = 4;
+        if (j === 12) selected[2] = 5;
+      }
+      if (
+        i === 2 &&
+        { 6: 3, 8: 4, 12: 5 }[selected[1]] !== undefined &&
+        j !== { 6: 3, 8: 4, 12: 5 }[selected[1]]
+      )
+        selected[1] = 3;
+      if (i === 3 && selected[1] === 7 && j !== 3) selected[1] = 3;
+      menuLabels();
+      environment();
+      dismiss();
+    }),
+  );
+}
+function settings() {
+  dialog(
+    "settings",
+    "Settings",
+    `<div class="setting">Graphics<select id="preset">${["Low", "Medium", "High"].map((q, i) => `<option ${i === quality ? "selected" : ""}>${q}</option>`).join("")}</select></div><div class="setting">Adaptive resolution<button id="adapt" class="glass">${adaptive ? "On" : "Off"}</button></div><div class="setting">Aircraft sound<button id="soundBtn" class="glass">${sound ? "On" : "Off"}</button></div><h3>Flight controls</h3><p>Pull the stick down to raise the nose. Center it to hold pitch. Bank to turn, then roll level. Drag the right lever for thrust. Use the rudder strip to steer on the ground.</p><p>Take off with flaps 1 and full thrust. Rotate near 145 kt. On approach aim for two red and two white lights, flaps FULL and 140 kt. Flare at 30 ft. Idle, deploy spoilers, hold reverse and brake after touchdown.</p><p>Tap Systems to set AP targets. Green modes are selected. AP 1 engages them in flight. Thrust remains manual.</p><h3>Keyboard</h3><p>W/S pitch · A/D roll · Q/E rudder · Shift/Ctrl thrust · G gear · F/V flaps · X spoilers · B brake · R reverse · P autopilot · C camera · Esc pause</p><p>SKBD is a local flight region with a 22.6 km radius. Simulated airliner behavior is for recreational use.</p>`,
+    () => (mode === "menu" ? dismiss() : pause()),
+  );
+  $("preset").onchange = (e) => {
+    quality = e.target.selectedIndex;
+    scale = 1;
+    environment();
+  };
+  click("adapt", () => {
+    adaptive = !adaptive;
+    scale = 1;
+    resize();
+    $("adapt").textContent = adaptive ? "On" : "Off";
+  });
+  click("soundBtn", () => {
+    sound = !sound;
+    if (sound) audioInit();
+    $("soundBtn").textContent = sound ? "On" : "Off";
+    menuLabels();
+  });
+}
+function pause() {
+  if (mode !== "flight") return;
+  show("drawer", false);
+  dialog(
+    "pause",
+    "Flight paused",
+    `<p>${scenarios[s.sc]} · ${choices[2][s.wx]} · ${choices[3][selected[3]]}</p><p>${descriptions[s.sc]}</p><button class="cta" id="resume">Resume flight</button><div class="grid"><button class="glass" id="retry">Restart</button><button class="glass" id="config">Settings & help</button><button class="glass" id="final">Start on final</button><button class="glass" id="home">Flight setup</button>${s.report ? '<button class="glass" id="report">Flight report</button>' : ""}</div>`,
+    dismiss,
+  );
+  click("resume", dismiss);
+  click("retry", () => start(s.sc));
+  click("config", settings);
+  click("final", () => start(3));
+  click("home", home);
+  if (s.report) click("report", results);
+}
+function results() {
+  let t = s.td,
+    q = scoring(s),
+    fail = !!s.dead;
+  dialog(
+    "result",
+    fail ? "Flight ended" : "Landing report",
+    fail
+      ? `<p>${s.dead}</p>`
+      : `<div class="score">${q.total}<small> / 100</small></div><b>${q.rating}</b><p>${scenarios[s.sc]} · ${s.goComplete ? "Go-around complete" : s.sc === 9 ? "Go-around missed" : "RWY 09"}</p><p>${rr(t.sink)} ft/min touchdown · ${rr(t.ias)} kt<br>${t.x.toFixed(1)} m off centerline · ${rr(t.z)} m beyond threshold<br>${rr(t.dist)} m rollout</p>${["Approach stability", "Airspeed", "Alignment", "Touchdown rate", "Touchdown position", "Configuration", "Stopping safety"].map((n, i) => `<div class="setting">${n}<b>${q.parts[i]} / ${[20, 15, 15, 20, 10, 10, 10][i]}</b></div>`).join("")}` +
+          `<button class="cta" id="taxi">Continue taxi</button>`,
+    null,
+  );
+  $("dialog").insertAdjacentHTML(
+    "beforeend",
+    '<div class="grid"><button class="glass" id="retry">Retry flight</button><button class="glass" id="final">Approach</button><button class="glass" id="runway">Runway 09</button><button class="glass" id="home">Flight setup</button></div>',
+  );
+  if (!fail) click("taxi", dismiss);
+  click("home", home);
+  click("final", () => start(3));
+  click("runway", () => start(0));
+  click("retry", () => start(s.sc));
+}
+function home() {
+  dismiss();
+  resetInput();
+  mode = "menu";
+  s = null;
+  view = 0;
+  show("hud", false);
+  show("menu", true);
+  show("drawer", false);
+  cg.clearRect(0, 0, W, H);
+  environment();
+  menuLabels();
+}
+function start(sc) {
+  if (mode === "flight") restarts++;
+  mode = "flight";
+  dismiss();
+  show("menu", false);
+  show("hud", true);
+  show("drawer", false);
+  resetInput();
+  audioInit();
+  s = initial(sc);
+  recordPrev();
+  accum = 0;
+  environment();
+  switchView(0);
+  camMove = 1;
+  instruments();
+  if (sc === 1) note("Stand A1 · Set 15% thrust, taxi straight to 09", 8);
+  if (sc === 10) note("ENG 1 out · Add thrust and right rudder as needed", 8);
+  if (sc === 9) note("Go around below 250 ft · Climb above 500 ft", 7);
+}
+function cameraMenu() {
+  dialog(
+    "camera",
+    "Camera",
+    views
+      .map(
+        (v, i) =>
+          `<button class="opt ${i === view ? "sel" : ""}" id="v${i}">${v}${i === view ? icon("check") : ""}</button>`,
+      )
+      .join(""),
+    dismiss,
+  );
+  views.forEach((v, i) =>
+    click("v" + i, () => {
+      switchView(i);
+      dismiss();
+    }),
+  );
+}
+menuLabels();
+put("pause", icon("pause"));
+put("sysBtn", icon("sys") + "Systems");
+click("start", () => start(selected[1]));
+click("audio", () => {
+  sound = !sound;
+  menuLabels();
+  if (sound) audioInit();
+});
+click("settings", settings);
+click("gear", gearToggle);
+click("fp", () => flapsStep(1));
+click("fm", () => flapsStep(-1));
+click("spl", speedbrake);
+click("pause", pause);
+click("viewBtn", cameraMenu);
+click("sysBtn", () => {
+  show("drawer", $("drawer").hidden);
+  drawer();
+});
+const gcanvas = $("game");
+function pointer(e, type) {
+  if (mode !== "flight" || modal) return;
+  e.preventDefault();
+  let el = e.currentTarget;
+  el.setPointerCapture(e.pointerId);
+  let t = {
+    type,
+    x: e.clientX,
+    y: e.clientY,
+    startX: e.clientX,
+    startY: e.clientY,
+    el,
+  };
+  touches.set(e.pointerId, t);
+  if (type === "rev" && !s.ground) note("Reverse available after touchdown");
+  if (type === "cam" && view < 3) {
+    for (let h of hot) {
+      let p = new DOMPoint(
+        (e.clientX * $("panel").width) / W,
+        (e.clientY * $("panel").height) / H,
+      ).matrixTransform(h.m);
+      if (p.x >= h.x && p.y >= h.y && p.x < h.x + h.w && p.y < h.y + h.h) {
+        t.action = h.fn;
+        break;
+      }
+    }
+  }
+  move(e);
+}
+function move(e) {
+  let t = touches.get(e.pointerId);
+  if (!t || modal) return;
+  let box = t.el.getBoundingClientRect(),
+    x = (e.clientX - box.x) / box.width,
+    y = (e.clientY - box.y) / box.height;
+  switch (t.type) {
+    case "stick":
+      input.x = cl((x - 0.5) * 2.5, -1, 1);
+      input.y = cl((y - 0.5) * 2.5, -1, 1);
+      break;
+    case "rud":
+      input.r = cl((x - 0.5) * 2.45, -1, 1);
+      break;
+    case "thr":
+      s.thr = cl((0.88 - y) / 0.76);
+      break;
+    case "rev":
+      input.rev = true;
+      break;
+    case "brake":
+      input.b = true;
+      break;
+    case "cam": {
+      let dx = e.clientX - t.x,
+        dy = e.clientY - t.y,
+        other = [...touches.values()].find((q) => q !== t && q.type === "cam");
+      if (view === 4 && other) {
+        let a = Math.hypot(t.x - other.x, t.y - other.y),
+          b = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+        dist = cl(dist + (a - b) * 0.17, 26, 134);
+      } else if (view === 4) {
+        orbit -= dx * 0.008;
+        elev = cl(elev + dy * 0.007, -1.2, 1.43);
+      } else if (view <= 2 && !t.action) {
+        lookX = cl(lookX - (dx / W) * 1.6, -1.35, 1.35);
+        lookY = cl(lookY + (dy / H) * 0.86, -0.37, 0.61);
+      }
+      t.x = e.clientX;
+      t.y = e.clientY;
+      break;
+    }
+  }
+}
+function release(e) {
+  let t = touches.get(e.pointerId);
+  if (!t) return;
+  touches.delete(e.pointerId);
+  if (t.type === "stick") input.x = input.y = 0;
+  if (t.type === "rud") input.r = 0;
+  if (t.type === "brake") input.b = false;
+  if (t.type === "rev") input.rev = false;
+  if (
+    t.action &&
+    e.type === "pointerup" &&
+    Math.hypot(e.clientX - t.startX, e.clientY - t.startY) < 12
+  ) {
+    t.action();
+    tone(1250, 0.045);
+  }
+}
+for (let type of ["stick", "rud", "thr", "brake", "rev", "cam"]) {
+  const el = type === "cam" ? gcanvas : $(type);
+  el.onpointerdown = (e) => pointer(e, type);
+  el.onpointermove = move;
+  el.onpointerup = el.onpointercancel = el.onlostpointercapture = release;
+}
+gcanvas.ondblclick = () => (lookX = lookY = 0);
+gcanvas.onwheel = (e) => {
+  if (view === 4) dist = cl(dist + e.deltaY * 0.043, 26, 134);
+};
+document.oncontextmenu = (e) => e.preventDefault();
+window.onkeydown = (e) => {
+  if (e.code === "Escape" && !e.repeat) {
+    if (modal) {
+      if ($("dismiss")) $("dismiss").click();
+    } else pause();
+    return;
+  }
+  if (modal || mode !== "flight") return;
+  keys[e.code] = 1;
+  if (e.repeat) return;
+  let fn = {
+    KeyG: gearToggle,
+    KeyF: () => flapsStep(1),
+    KeyV: () => flapsStep(-1),
+    KeyP: apToggle,
+    KeyX: speedbrake,
+    KeyC: () => switchView((view + 1) % views.length),
+  }[e.code];
+  if (fn) fn();
+};
+window.onkeyup = (e) => delete keys[e.code];
+window.addEventListener("blur", () => {
+  resetInput();
+  if (mode === "flight" && !modal) pause();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && mode === "flight" && !modal) pause();
+});
+function recordPrev() {
+  last.set(s.x, s.y, s.z);
+  prev.pitch = s.pitch;
+  prev.bank = s.bank;
+  prev.psi = s.psi;
+}
+let before = 0,
+  hudTimer = 0,
+  windowT = 0,
+  frames = 0,
+  fps = 0,
+  accum = 0;
+const fixed = 1 / 90;
+function loop(now) {
+  requestAnimationFrame(loop);
+  let dt = Math.min(0.12, (now - before) * 0.001);
+  if (dt < 0.001) return;
+  before = now;
+  windowT += dt;
+  frames++;
+  if (windowT > 3) {
+    fps = frames / windowT;
+    if (adaptive && !modal) {
+      let old = scale;
+      if (fps < 28) scale = Math.max(0.65, scale - 0.1);
+      else if (fps > 46) scale = Math.min(1, scale + 0.05);
+      if (old !== scale) resize();
+    }
+    windowT = frames = 0;
+  }
+  if (!modal) {
+    clock += dt;
+    if (mode === "flight") {
+      accum = Math.min(0.13, accum + dt);
+      while (accum >= fixed && !modal) {
+        recordPrev();
+        step(fixed);
+        accum -= fixed;
+      }
+      hudTimer -= dt;
+      if (hudTimer <= 0) {
+        instruments();
+        hudTimer = 0.03;
+      }
+      dashboard();
+    }
+    render3D(dt, cl(accum / fixed));
+  } else if (mode === "menu") {
+    clock += dt;
+    render3D(dt, 1);
+  }
+  audioFrame();
+}
+function flightChecks() {
+  let save = [s, keys, input, selected[2]],
+    out = {};
+  diagnosing = true;
+  try {
+    keys = {};
+    selected[2] = 0;
+    let init = (i) => {
+        s = initial(i);
+        input = { x: 0, y: 0, r: 0, b: false, rev: false };
+      },
+      run = (seconds, fn) => {
+        for (let i = 0; i < seconds * 90 && !s.dead; i++) {
+          if (fn) fn();
+          step(fixed);
+        }
+      };
+    init(0);
+    s.thr = 1;
+    run(14);
+    out.runwayIAS = s.ias;
+    run(23, () => {
+      input.y = s.ias >= 145 && s.pitch < 0.157 ? 0.78 : 0;
+      if (!s.ground) s.gCmd = false;
+    });
+    out.departure = {
+      height: s.y,
+      gear: s.gear,
+      ground: s.ground,
+      reason: s.dead,
+    };
+    init(2);
+    s.tgtH = 120;
+    s.tgtA = 5500;
+    s.ap = true;
+    run(65);
+    out.capture = {
+      heading: hd(s.psi),
+      altitude: (s.y + 9) * FT,
+      reason: s.dead,
+    };
+    init(3);
+    run(75, () => {
+      if (s.y < 12) {
+        s.thr = 0;
+        input.y = s.pitch < 0.068 && !s.ground ? 0.13 : 0;
+      }
+      if (s.ground) {
+        s.spCmd = 2;
+        input.rev = true;
+        input.b = true;
+      }
+    });
+    out.landing = {
+      touchdown: s.td,
+      stopped: s.report,
+      reason: s.dead,
+      score: scoring(s),
+    };
+    init(2);
+    input.x = 0.6;
+    input.y = 0.3;
+    input.r = 0.3;
+    run(1);
+    out.controls = { pitch: s.pitch, bank: s.bank, heading: hd(s.psi) };
+    return out;
+  } finally {
+    [s, keys, input, selected[2]] = save;
+    diagnosing = false;
+  }
+}
+window.__OPEN_GAME_TEST__ = {
+  schemaVersion: "OpenGamePlaytest.v1",
+  flightChecks,
+  snapshot() {
+    return {
+      mode,
+      modal,
+      view: views[view],
+      scenario: s ? scenarios[s.sc] : scenarios[selected[1]],
+      restartCount: restarts,
+      fps: rr(fps),
+      scale,
+      aircraft: s ? JSON.parse(JSON.stringify(s)) : null,
+      heading: s ? hd(s.psi) : null,
+      altitudeFt: s ? (s.y + 9) * FT : null,
+      score: s ? scoring(s) : null,
+    };
+  },
+};
+environment();
+requestAnimationFrame(loop);
+
+</script>
+<script>
 'use strict';
 const $=id=>document.getElementById(id),T=THREE,PI=Math.PI,D=PI/180,K=1.943844,FT=3.28084,cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),mix=(a,b,t)=>a+(b-a)*t,approach=(a,b,d)=>a+cl(b-a,-d,d),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),hd=a=>((Math.round(a/D)+90)%360+360)%360,pad=n=>String(n).padStart(3,'0'),V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),C=c=>new T.Color(c),rr=Math.round;
 let seed=1387;function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
