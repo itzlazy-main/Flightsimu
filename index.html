@@ -5160,6 +5160,8 @@ ocean.position.y = -9;
 // foothills and the Western Ghats forming the eastern spine.
 function height(x, z) {
   if (x > -650 && x < 650 && z > -3900 && z < 350) return 0;
+  if (x > -1800 && x < -1100 && z > -10600 && z < -8000) return 137.3;
+  if (x > -1500 && x < -800 && z > 5400 && z < 8400) return 170.7;
   const ns=cl((z+10800)/19500);
   const centre=-1180+260*Math.sin(ns*Math.PI*1.25)+95*Math.sin(z*.0011);
   const halfWidth=2450+520*Math.sin(ns*Math.PI)+160*Math.cos(z*.0008);
@@ -5760,7 +5762,7 @@ function initial(sc) {
   let a = {
     sc,
     x: departure.x+(stand?110:cruise?900:0),
-    y: height(departure.x,spawnZ)+alt,
+    y: height(departure.x,departure.z)+alt,
     z: spawnZ,
     vx: 0,
     vy: final ? -(vel - head) * 0.0524 : 0,
