@@ -5741,6 +5741,7 @@ window.addEventListener("resize", () => {
   if (W < H && mode === "flight" && !modal) pause();
 });
 // Flight dynamics. SI units inside the solver, cockpit units at the display boundary.
+let controlDeadzone = 0.04, controlExpo = 0.35;
 let input = { x: 0, y: 0, r: 0, b: false, rev: false },
   keys = {},
   touches = new Map();
@@ -5909,11 +5910,11 @@ function step(dt) {
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   const pad = pads && Array.from(pads).find((p) => p && p.connected && p.axes && p.axes.length >= 2);
   if (pad) {
-    const shape = (v, dead = 0.07) => {
+    const shape = (v) => {
       const m = Math.abs(v);
-      if (m <= dead) return 0;
-      const n = cl((m - dead) / (1 - dead));
-      return Math.sign(v) * (0.7 * n + 0.3 * n * n * n);
+      if (m <= controlDeadzone) return 0;
+      const n = cl((m - controlDeadzone) / (1 - controlDeadzone));
+      return Math.sign(v) * ((1 - controlExpo) * n + controlExpo * n * n * n);
     };
     const gx = shape(pad.axes[0]), gy = shape(pad.axes[1]);
     if (Math.abs(gx) > Math.abs(rollIn)) rollIn = gx;
@@ -7137,9 +7138,11 @@ function settings() {
   dialog(
     "settings",
     "Settings",
-    `<div class="setting">Graphics<select id="preset">${["Low", "Medium", "High"].map((q, i) => `<option ${i === quality ? "selected" : ""}>${q}</option>`).join("")}</select></div><div class="setting">Adaptive resolution<button id="adapt" class="glass">${adaptive ? "On" : "Off"}</button></div><div class="setting">Aircraft sound<button id="soundBtn" class="glass">${sound ? "On" : "Off"}</button></div><h3>Flight controls</h3><p>Pull the stick down to raise the nose; push forward to lower it. Left/right commands roll through the ailerons. Use rudder to coordinate turns and steer on the runway. Controls become more effective as airspeed increases. A connected gamepad can use left-stick X/Y for roll/pitch and right-stick X for rudder.</p><p>Take off with flaps 1 and full thrust. Rotate near 145 kt. On approach aim for two red and two white lights, flaps FULL and 140 kt. Flare at 30 ft. Idle, deploy spoilers, hold reverse and brake after touchdown.</p><p>Tap Systems to set AP targets. Green modes are selected. AP 1 engages them in flight. Thrust remains manual.</p><h3>Keyboard</h3><p>W/S pitch · A/D roll · Q/E rudder · Shift/Ctrl thrust · G gear · F/V flaps · X spoilers · B brake · R reverse · P autopilot · C camera · Esc pause</p><p>SKBD is a local flight region with a 22.6 km radius. Simulated airliner behavior is for recreational use.</p>`,
+    `<div class="setting">Graphics<select id="preset">${["Low", "Medium", "High"].map((q, i) => `<option ${i === quality ? "selected" : ""}>${q}</option>`).join("")}</select></div><div class="setting">Adaptive resolution<button id="adapt" class="glass">${adaptive ? "On" : "Off"}</button></div><div class="setting">Aircraft sound<button id="soundBtn" class="glass">${sound ? "On" : "Off"}</button></div><h3>Joystick tuning</h3><div class="setting">Dead zone <b id="deadVal">${Math.round(controlDeadzone*100)}%</b><input id="deadzone" type="range" min="0" max="15" value="${controlDeadzone*100}"></div><div class="setting">Centre precision <b id="expoVal">${Math.round(controlExpo*100)}%</b><input id="expo" type="range" min="0" max="70" value="${controlExpo*100}"></div><h3>Flight controls</h3><p>Pull the stick down to raise the nose; push forward to lower it. Left/right commands roll through the ailerons. Use rudder to coordinate turns and steer on the runway. Controls become more effective as airspeed increases. A connected gamepad can use left-stick X/Y for roll/pitch and right-stick X for rudder.</p><p>Take off with flaps 1 and full thrust. Rotate near 145 kt. On approach aim for two red and two white lights, flaps FULL and 140 kt. Flare at 30 ft. Idle, deploy spoilers, hold reverse and brake after touchdown.</p><p>Tap Systems to set AP targets. Green modes are selected. AP 1 engages them in flight. Thrust remains manual.</p><h3>Keyboard</h3><p>W/S pitch · A/D roll · Q/E rudder · Shift/Ctrl thrust · G gear · F/V flaps · X spoilers · B brake · R reverse · P autopilot · C camera · Esc pause</p><p>SKBD is a local flight region with a 22.6 km radius. Simulated airliner behavior is for recreational use.</p>`,
     () => (mode === "menu" ? dismiss() : pause()),
   );
+  $("deadzone").oninput = (e) => { controlDeadzone = +e.target.value / 100; $("deadVal").textContent = e.target.value + "%"; };
+  $("expo").oninput = (e) => { controlExpo = +e.target.value / 100; $("expoVal").textContent = e.target.value + "%"; };
   $("preset").onchange = (e) => {
     quality = e.target.selectedIndex;
     scale = 1;
@@ -7346,9 +7349,8 @@ function move(e) {
       if (radius > 1) { sx /= radius; sy /= radius; }
       const axis = (v) => {
         const raw = cl(v, -1, 1);
-        const dead = Math.abs(raw) < 0.04 ? 0 : Math.sign(raw) * (Math.abs(raw) - 0.04) / 0.96;
-        // 65% linear / 35% cubic: finer centre control without losing full authority.
-        return Math.sign(dead) * (0.65 * Math.abs(dead) + 0.35 * Math.pow(Math.abs(dead), 3));
+        const dead = Math.abs(raw) < controlDeadzone ? 0 : Math.sign(raw) * (Math.abs(raw) - controlDeadzone) / (1 - controlDeadzone);
+        return Math.sign(dead) * ((1 - controlExpo) * Math.abs(dead) + controlExpo * Math.pow(Math.abs(dead), 3));
       };
       input.x = axis(sx);
       input.y = axis(sy);
