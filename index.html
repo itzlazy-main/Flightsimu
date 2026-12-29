@@ -7645,6 +7645,25 @@ function flightChecks() {
     input.r = 0.3;
     run(1);
     out.controls = { pitch: s.pitch, bank: s.bank, heading: hd(s.psi) };
+    // Ground-handling regression probe: confirm steering changes heading,
+    // tyre slip remains finite, braking reduces taxi speed, and struts respond.
+    init(0);
+    s.thr = 0.34;
+    run(8);
+    const taxiEntry = { speed: s.gs, heading: hd(s.psi) };
+    input.r = 0.65;
+    run(2);
+    const taxiTurn = { speed: s.gs, heading: hd(s.psi), slip: s.groundSlip || 0 };
+    input.r = 0;
+    input.b = true;
+    run(5);
+    out.groundHandling = {
+      entry: taxiEntry,
+      afterSteer: taxiTurn,
+      afterBrake: { speed: s.gs, compression: s.gearCompression, ground: s.ground },
+      steeringChangedHeading: Math.abs(wrap(s.psi - taxiEntry.heading * D + 90 * D)) > 0.002,
+      finiteState: [s.gs, s.groundSlip, s.gearCompression].every(Number.isFinite),
+    };
     return out;
   } finally {
     [s, keys, input, selected[2]] = save;
