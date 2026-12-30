@@ -33,7 +33,9 @@
 #stick .nub{width:36%;height:58%;border-radius:1em .45em .8em .45em;background:linear-gradient(90deg,#172c3e,#7794a6 22%,#324e63 54%,#13283b);border:2px solid #d1f4ff}
 #stick .nub:after{width:42%;height:11%;border-radius:.4em;background:linear-gradient(90deg,#73d8ed,#e0fcff,#64c9e3)}
 #stick .nub:before{left:18%;right:18%;top:12%;height:16%;border-radius:.4em;background:#b4d5e5}
-/* Reliable mobile sidestick capture and live handle feedback */\n#stick{touch-action:none;user-select:none;-webkit-user-select:none;z-index:12;cursor:grab}#stick:active{cursor:grabbing}#stick .nub{pointer-events:none;transition:transform .045s linear;will-change:transform}#pedals,#thr,#rev,#brake{touch-action:none;user-select:none;-webkit-user-select:none;z-index:11}\n</style></head><body>
+/* Reliable mobile sidestick capture and live handle feedback */
+#stick{touch-action:none;user-select:none;-webkit-user-select:none;z-index:12;cursor:grab}#stick:active{cursor:grabbing}#stick .nub{pointer-events:none;transition:transform .045s linear;will-change:transform}#pedals,#thr,#rev,#brake{touch-action:none;user-select:none;-webkit-user-select:none;z-index:11}
+</style></head><body>
 <canvas id="game"></canvas><canvas id="panel"></canvas>
 <section id="menu" class="fill"><div class="head row"><div class="brand"><svg viewBox="0 0 60 46"><path d="M1 38 50 3 59 3 40 41 28 41 44 17 13 38Z M13 43 34 30 25 43Z"/></svg>SKYBOUND</div><div class="tools"><button class="tool" id="audio" aria-label="Audio"></button><button class="tool" id="settings" aria-label="Settings"></button></div></div>
 <div class="setup"><div class="over">FLIGHT SETUP</div><div class="list" id="choices"></div><button class="cta" id="start"></button></div><div class="location"><div class="row">SKBD &nbsp;/&nbsp; RWY 09</div><b>Skybound International</b></div><div class="locnum"><i></i> FLIGHT SIMULATOR</div></section>
@@ -4454,7 +4456,8 @@ if(a.ground){
   let targetBank=rollIn*a.profile.bank;
   let bankError=targetBank-a.bank;
   turnCmd=cl(bankError*1.45*a.profile.roll-a.br*.42,-.22,.22);
-  let flightPath=Math.atan2(a.vy,Math.max(25,Math.hypot(a.vx,a.vz)));\n  let targetPitch=cl(flightPath+trim+pitchIn*a.profile.pitch,-.20,.32);
+  let flightPath=Math.atan2(a.vy,Math.max(25,Math.hypot(a.vx,a.vz)));
+  let targetPitch=cl(flightPath+trim+pitchIn*a.profile.pitch,-.20,.32);
   pitchCmd=cl((targetPitch-a.pitch)*1.7-a.pr*.48,-.16,.16);
   if(a.ap&&a.hdg){let diff=wrap((a.tgtH-90)*D-a.psi),apBank=cl(diff*1.1,-.44,.44);turnCmd=cl((apBank-a.bank)*1.55-a.br*.5,-.22,.22)}
   if(autoPitch){let diff=a.tgtA/FT-(a.y+9),target=cl(diff*.13-a.vy*.72,-7.5,Math.min(7.5,(a.ias-120)*.15));targetPitch=cl(flightPath+trim+Math.asin(cl(target/Math.max(45,v),-.23,.23))+.005*(target-a.vy),-.20,.32);pitchCmd=cl((targetPitch-a.pitch)*1.55-a.pr*.5,-.14,.14)}
