@@ -53,6 +53,8 @@ namespace Skybound.Flight
         private float aileron;
         private float rudder;
         private bool gearDown = true;
+        private Vector3 spawnPosition;
+        private Quaternion spawnRotation;
 
         public float IASKnots => indicatedAirspeedKnots;
         public float AltitudeMeters => altitudeMeters;
@@ -71,7 +73,9 @@ namespace Skybound.Flight
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.angularDamping = 0.15f;
             body.centerOfMass = new Vector3(0f, -0.15f, 0f);
-            body.inertiaTensor = new Vector3(4.1e6f, 8.5e6f, 1.15e7f);
+            body.inertiaTensor = new Vector3(8.5e6f, 1.15e7f, 4.1e6f);
+            spawnPosition = transform.position;
+            spawnRotation = transform.rotation;
         }
 
         private void Update()
@@ -87,6 +91,17 @@ namespace Skybound.Flight
             if (Input.GetKey(KeyCode.LeftShift)) throttle = Mathf.Clamp01(throttle + Time.deltaTime * 0.25f);
             if (Input.GetKey(KeyCode.LeftControl)) throttle = Mathf.Clamp01(throttle - Time.deltaTime * 0.25f);
             if (Input.GetKeyDown(KeyCode.G)) gearDown = !gearDown;
+            if (Input.GetKeyDown(KeyCode.R)) ResetAircraft();
+        }
+
+        private void ResetAircraft()
+        {
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            transform.SetPositionAndRotation(spawnPosition, spawnRotation);
+            throttle = 0.35f;
+            elevator = aileron = rudder = 0f;
+            gearDown = true;
         }
 
         private void FixedUpdate()
@@ -138,6 +153,11 @@ namespace Skybound.Flight
 
             ApplyThrust(rho, mach);
             ApplyMoments(q, alpha, beta, airVelocityBody);
+            if (Input.GetKey(KeyCode.Space) && transform.position.y < 4f)
+            {
+                Vector3 groundVelocity = Vector3.ProjectOnPlane(body.velocity, Vector3.up);
+                body.AddForce(-groundVelocity * 18000f, ForceMode.Force);
+            }
             indicatedAirspeedKnots = speed * Mathf.Sqrt(rho / 1.225f) * 1.943844f;
             loadFactor = Vector3.Dot(lift, transform.up) / (massKg * 9.80665f);
         }
