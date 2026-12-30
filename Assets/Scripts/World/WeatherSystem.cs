@@ -27,6 +27,10 @@ namespace Skybound.World
 
         private void Update()
         {
+            if (Input.GetKeyDown(KeyCode.T)) timeOfDay = (timeOfDay + 1f) % 24f;
+            if (Input.GetKeyDown(KeyCode.C)) cloudCoverage = cloudCoverage >= 0.8f ? 0.1f : cloudCoverage + 0.25f;
+            if (Input.GetKeyDown(KeyCode.LeftBracket)) windSpeedKnots = Mathf.Max(0f, windSpeedKnots - 2f);
+            if (Input.GetKeyDown(KeyCode.RightBracket)) windSpeedKnots = Mathf.Min(35f, windSpeedKnots + 2f);
             float angle = (timeOfDay / 24f) * 360f - 90f;
             sun.transform.rotation = Quaternion.Euler(angle, 155f, 0f);
             float daylight = Mathf.Clamp01(Mathf.Sin((timeOfDay - 6f) / 12f * Mathf.PI));
