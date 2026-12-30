@@ -52,7 +52,11 @@ namespace Skybound.Flight
             float normalLoad = Mathf.Max(0f, springRate * deflection + damperRate * compressionRate);
             aircraftBody.AddForceAtPosition(hit.normal * normalLoad, hit.point, ForceMode.Force);
 
-            float steerScale = Mathf.Clamp01(1f - pointVelocity.magnitude / 35f);\n            Vector3 wheelForward = index == 0\n                ? Quaternion.AngleAxis(steeringInput * noseSteerMaxDegrees * steerScale, hit.normal) * transform.forward\n                : transform.forward;\n            Vector3 forward = Vector3.ProjectOnPlane(wheelForward, hit.normal).normalized;
+            float steerScale = Mathf.Clamp01(1f - pointVelocity.magnitude / 35f);
+            Vector3 wheelForward = index == 0
+                ? Quaternion.AngleAxis(steeringInput * noseSteerMaxDegrees * steerScale, hit.normal) * transform.forward
+                : transform.forward;
+            Vector3 forward = Vector3.ProjectOnPlane(wheelForward, hit.normal).normalized;
             Vector3 right = Vector3.Cross(hit.normal, forward).normalized;
             float longitudinal = Vector3.Dot(pointVelocity, forward);
             float lateral = Vector3.Dot(pointVelocity, right);
