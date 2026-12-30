@@ -55,6 +55,14 @@ jobs:
             await page.locator('#start').click();
             await page.waitForTimeout(1500);
             if (!(await page.locator('#hud').isVisible())) throw new Error('Flight HUD did not start');
+            await page.locator('#mapBtn').click();
+            if (!(await page.locator('#mapScreen').isVisible())) throw new Error('Navigation map did not open');
+            const mapCheck = await page.evaluate(() => ({width:document.querySelector('#mapCanvas').width,height:document.querySelector('#mapCanvas').height,readout:document.querySelector('#mapReadout').textContent}));
+            if (mapCheck.width < 100 || mapCheck.height < 100 || !mapCheck.readout.includes('HDG')) throw new Error('Live navigation map failed to initialise: ' + JSON.stringify(mapCheck));
+            await page.locator('#mapZoomIn').click();
+            await page.locator('#mapClose').click();
+            if (await page.locator('#mapScreen').isVisible()) throw new Error('Navigation map did not close');
+            console.log('PASS: live map overlay, aircraft telemetry, zoom and close controls');
             const visuals = await page.evaluate(() => window.__OPEN_GAME_TEST__.visuals());
             if (visuals.length !== 5 || visuals.some(v => !v.exterior || !v.cockpit || v.exteriorParts < 4 || v.cockpitParts < 4)) throw new Error('Aircraft-specific exterior/interior models missing: ' + JSON.stringify(visuals));
             console.log('AIRCRAFT MODELS:', JSON.stringify(visuals));
