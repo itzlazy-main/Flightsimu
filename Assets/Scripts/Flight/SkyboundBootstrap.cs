@@ -81,6 +81,12 @@ namespace Skybound.Flight
             if (collider != null) Destroy(collider);
         }
 
+        private void Update()
+        {
+            if (aircraft != null && aircraft.GetComponent<FlightControls>().viewTogglePressed && chaseCamera != null)
+                chaseCamera.ToggleView();
+        }
+
         private void BuildCamera()
         {
             GameObject cameraObject = new GameObject("Main Camera");
@@ -90,8 +96,8 @@ namespace Skybound.Flight
             cam.nearClipPlane = 0.2f;
             cam.farClipPlane = 50000f;
             cameraObject.AddComponent<AudioListener>();
-            ChaseCamera chase = cameraObject.AddComponent<ChaseCamera>();
-            chase.target = aircraft.transform;
+            chaseCamera = cameraObject.AddComponent<ChaseCamera>();
+            chaseCamera.target = aircraft.transform;
         }
 
         private static Material MakeMaterial(Color color)
@@ -117,22 +123,19 @@ namespace Skybound.Flight
             if (aircraft != null)
             {
                 GUI.Box(new Rect(15, 48, 260, 178), "PRIMARY FLIGHT DISPLAY");
-                GUI.Label(new Rect(28, 75, 240, 145),
-                    $"IAS  <b>{aircraft.IASKnots:000}</b> kt
-ALT  <b>{aircraft.AltitudeMeters:00000}</b> m
-MACH  {aircraft.Mach:0.000}
-AOA  {aircraft.AoADegrees:0.0}°
-SIDESLIP  {aircraft.SideslipDegrees:0.0}°
-LOAD  {aircraft.LoadFactor:0.00} G
-V/S  {aircraft.VerticalSpeed:0} ft/min
-GEAR  {(aircraft.GearDown ? "DOWN" : "UP")}", hudStyle);
+                string hud = $"IAS  <b>{aircraft.IASKnots:000}</b> kt\\n" +
+                    $"ALT  <b>{aircraft.AltitudeMeters:00000}</b> m\\n" +
+                    $"MACH  {aircraft.Mach:0.000}\\n" +
+                    $"AOA  {aircraft.AoADegrees:0.0}°\\n" +
+                    $"SIDESLIP  {aircraft.SideslipDegrees:0.0}°\\n" +
+                    $"LOAD  {aircraft.LoadFactor:0.00} G\\n" +
+                    $"V/S  {aircraft.VerticalSpeed:0} ft/min\\n" +
+                    $"GEAR  {(aircraft.GearDown ? "DOWN" : "UP")}";
+                GUI.Label(new Rect(28, 75, 240, 145), hud, hudStyle);
             }
             GUI.Box(new Rect(Screen.width - 290, 130, 270, 110), "AIRPORT / ROUTE");
             GUI.Label(new Rect(Screen.width - 275, 155, 245, 80),
-                "1  Kochi  /  VOCI
-2  Kozhikode  /  VOCL
-3  Trivandrum  /  VOTV
-Select airport buttons above", smallStyle);
+                "1  Kochi  /  VOCI\\n2  Kozhikode  /  VOCL\\n3  Trivandrum  /  VOTV\\nSelect airport buttons above", smallStyle);
             if (GUI.Button(new Rect(Screen.width - 150, Screen.height - 52, 130, 34), chaseCamera != null && chaseCamera.cockpitView ? "CHASE VIEW" : "COCKPIT VIEW") && chaseCamera != null) chaseCamera.ToggleView();
             GUI.Label(new Rect(18, Screen.height - 54, 900, 42),
                 "W/S PITCH   A/D ROLL   Q/E RUDDER   SHIFT/CTRL THROTTLE   G GEAR   SPACE BRAKES   R RESET   JOYSTICK + TOUCH SUPPORTED", smallStyle);
