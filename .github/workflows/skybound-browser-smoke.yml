@@ -55,6 +55,17 @@ jobs:
             await page.locator('#start').click();
             await page.waitForTimeout(1500);
             if (!(await page.locator('#hud').isVisible())) throw new Error('Flight HUD did not start');
+            const stick = await page.locator('#stick').boundingBox();
+            await page.mouse.move(stick.x + stick.width/2, stick.y + stick.height/2);
+            await page.mouse.down();
+            await page.mouse.move(stick.x + stick.width*.78, stick.y + stick.height*.22, {steps:5});
+            await page.waitForTimeout(120);
+            const liveInput = await page.evaluate(() => window.__OPEN_GAME_TEST__.snapshot().controls);
+            if (Math.abs(liveInput.x) < .2 || Math.abs(liveInput.y) < .2) throw new Error('Sidestick pointer input did not reach flight controls: ' + JSON.stringify(liveInput));
+            await page.mouse.up();
+            await page.waitForTimeout(100);
+            const releasedInput = await page.evaluate(() => window.__OPEN_GAME_TEST__.snapshot().controls);
+            if (Math.abs(releasedInput.x) > .02 || Math.abs(releasedInput.y) > .02) throw new Error('Sidestick did not recenter after release: ' + JSON.stringify(releasedInput));
             if (errors.length) throw new Error('Browser errors: ' + errors.join(' | '));
             const flightChecks = await page.evaluate(() => window.__OPEN_GAME_TEST__.flightChecks());
             console.log('FLIGHT CHECKS:', JSON.stringify(flightChecks));
