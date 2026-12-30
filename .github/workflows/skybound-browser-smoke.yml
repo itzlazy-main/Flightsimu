@@ -202,7 +202,7 @@ jobs:
                 const terrain = window.__OPEN_GAME_TEST__.worldChecks().terrain;
                 return terrain.fixtureMode && terrain.loaded > 0;
               }, null, {timeout:15000});
-              await page.waitForTimeout(250);
+              await page.waitForTimeout(800);
               const path = `artifacts/world/fixture-${name}.png`;
               await page.screenshot({path, animations:'disabled'});
               fixtureScreenshots.push(path);
@@ -250,9 +250,16 @@ jobs:
               const status = await livePage.evaluate(() => window.__OPEN_GAME_TEST__.worldChecks().terrain);
               if (!status.loaded || !status.terrainMeshesGenerated ||
                   !status.terrainData?.decodedTiles || status.fixtureMode) return;
+              await livePage.waitForTimeout(800);
               const path = `artifacts/world/live-${name}.png`;
               await livePage.screenshot({path, animations:'disabled'});
-              liveScreenshots.push({path, loadedTiles:status.loaded, desiredTiles:status.desired, decodedTiles:status.terrainData.decodedTiles});
+              liveScreenshots.push({
+                path,
+                loadedTiles:status.loaded,
+                desiredTiles:status.desired,
+                decodedTiles:status.terrainData.decodedTiles,
+                terrainMeshesGenerated:status.terrainMeshesGenerated
+              });
             };
             console.log('LIVE GEOGRAPHIC DATA DIAGNOSTIC:', JSON.stringify(liveDiagnostics));
             if (liveDiagnostics.elevations.some(item => item.status === 'decoded')) {
@@ -265,8 +272,14 @@ jobs:
               await captureLive('VOCI-runway', ['VOCI', 10.151047, 76.400838, 650, 3, 90]);
               await captureLive('Kochi-coast', ['VOCI', 10.02, 76.18, 9000, 4]);
               await captureLive('OMDB-airport', ['OMDB', 25.24979, 55.370992, 9000, 4]);
-              await captureLive('mountain-terrain', ['EGLL', 27.9881, 86.925, 9000, 4]);
+              await captureLive('mountain-terrain', ['EGLL', 27.9881, 86.925, 4800, 4]);
               await captureLive('aircraft-above-terrain', ['VOCI', 10.151047, 76.400838, 9000, 3]);
+              const boundary = await livePage.evaluate(() => {
+                const tile = window.__OPEN_GAME_TEST__.latLonToTile(10.151047, 76.400838, 14);
+                return window.__OPEN_GAME_TEST__.tileBounds(tile.z, tile.x, tile.y);
+              });
+              await captureLive('chunk-boundary-before', ['VOCI', 10.151047, boundary.east - .00005, 700, 4]);
+              await captureLive('chunk-boundary-after', ['VOCI', 10.151047, boundary.east + .00005, 700, 4]);
             }
             await fs.writeFile('artifacts/world/live-data-diagnostics.json', JSON.stringify({
               diagnostic:liveDiagnostics,

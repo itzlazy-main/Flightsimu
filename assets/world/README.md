@@ -76,8 +76,9 @@ nearby airports through the public Overpass API. Mapped aprons, taxiways,
 terminals, hangars, towers, building footprints, major local roads, waterways,
 and tagged vegetation/land-use areas are rendered when present. Features of
 each type are combined into a small number of meshes per airport to reduce
-draw calls. Nearby runway geometry is retained for up to six airports within
-150 km; building and pavement queries are limited to airports within 40 km.
+draw calls; parsing is capped at 2,000 eligible way features per airport to
+limit memory use. Nearby runway geometry is retained for up to six airports
+within 150 km; building and pavement queries are limited to airports within 40 km.
 Responses are cached in browser Cache Storage (up to 64 airport queries).
 Coverage and service availability vary; these features are not bundled, and
 the runway remains available from the local OurAirports record if the query
