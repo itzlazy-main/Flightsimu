@@ -49,6 +49,11 @@ jobs:
             await page.goto('http://127.0.0.1:4173', {waitUntil:'domcontentloaded'});
             await page.waitForTimeout(5000);
             if (!(await page.locator('#pick0').isVisible())) throw new Error('Flight setup did not render');
+            const menuOverlap = await page.evaluate(() => window.__OPEN_GAME_TEST__.menuOverlapChecks());
+            console.log('MENU AIRCRAFT VISIBILITY:', JSON.stringify(menuOverlap));
+            if (menuOverlap.proceduralCraftVisible || menuOverlap.visibleAircraftRoots !== 1 || menuOverlap.activeAircraftRoot !== 0) {
+              throw new Error('Menu hero aircraft is being rendered with a second procedural airframe: ' + JSON.stringify(menuOverlap));
+            }
             await page.locator('#pick0').click();
             await page.locator('#opt2').click();
             if (!(await page.locator('#pick0').innerText()).includes('Cessna 172')) throw new Error('Aircraft selection did not update');
@@ -66,6 +71,14 @@ jobs:
             const visuals = await page.evaluate(() => window.__OPEN_GAME_TEST__.visuals());
             if (visuals.length !== 5 || visuals.some(v => !v.exterior || !v.cockpit || v.exteriorParts < 4 || v.cockpitParts < 4)) throw new Error('Aircraft-specific exterior/interior models missing: ' + JSON.stringify(visuals));
             console.log('AIRCRAFT MODELS:', JSON.stringify(visuals));
+            const overlapChecks = await page.evaluate(() => window.__OPEN_GAME_TEST__.aircraftOverlapChecks());
+            console.log('AIRCRAFT OVERLAP CHECKS:', JSON.stringify(overlapChecks));
+            for (const i of [0,1]) {
+              const model = overlapChecks[i];
+              if (!model.imported || !model.modelVisible || model.legacyExteriorVisible !== 0 || !model.cockpitVisible) {
+                throw new Error('Imported aircraft exterior/interior is duplicated or missing: ' + JSON.stringify(model));
+              }
+            }
             const groundFleet = await page.evaluate(() => window.__OPEN_GAME_TEST__.groundFleetChecks());
             if (groundFleet.count !== 7 || groundFleet.names.length !== 7) throw new Error('Airport ground-service fleet failed to initialise: ' + JSON.stringify(groundFleet));
             console.log('PASS: seven local airport ground-service 3D props', JSON.stringify(groundFleet));
