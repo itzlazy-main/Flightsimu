@@ -71,6 +71,7 @@ namespace Skybound.Flight
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             transform.SetPositionAndRotation(position, rotation);
+            if (gear != null) gear.ResetContactState();
         }
 
         private void Awake()
@@ -109,7 +110,10 @@ namespace Skybound.Flight
             transform.SetPositionAndRotation(spawnPosition, spawnRotation);
             actualThrottle = controls != null ? controls.throttle : 0.35f;
             elevator = aileron = rudder = 0f;
+            flapPosition = 0f;
+            if (controls != null) controls.flaps = 0f;
             gearDown = true;
+            if (gear != null) gear.ResetContactState();
         }
 
         private void FixedUpdate()
@@ -146,8 +150,11 @@ namespace Skybound.Flight
                 float cl = clAlpha * alpha;
                 if (Mathf.Abs(alpha) > stall)
                 {
+                    // Keep lift continuous at stall onset, then progressively reduce it.
                     float excess = Mathf.Abs(alpha) - stall;
-                    cl = Mathf.Sign(alpha) * (clMax - 0.9f * (1f - Mathf.Exp(-excess * 2.2f)));
+                    float clAtStall = Mathf.Min(clMax, clAlpha * stall);
+                    float postStallLift = Mathf.Lerp(0.55f, clAtStall, Mathf.Exp(-2.2f * excess));
+                    cl = Mathf.Sign(alpha) * postStallLift;
                 }
                 cl = Mathf.Clamp(cl + 0.42f * elevator + 0.48f * flapPosition, clMin, clMax);
                 float aspect = span * span / wingArea;
