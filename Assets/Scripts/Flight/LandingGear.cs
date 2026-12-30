@@ -7,7 +7,9 @@ namespace Skybound.Flight
     {
         public Rigidbody aircraftBody;
         public bool gearDown = true;
-        public bool brakes;\n        [Range(-1f, 1f)] public float steeringInput;\n        public float noseSteerMaxDegrees = 60f;
+        public bool brakes;
+        [Range(-1f, 1f)] public float steeringInput;
+        public float noseSteerMaxDegrees = 60f;
         public float strutTravel = 0.42f;
         public float springRate = 1.8e6f;
         public float damperRate = 2.2e5f;
