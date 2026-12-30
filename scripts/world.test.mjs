@@ -17,9 +17,11 @@ import {
 import {
   decodeTerrariumRGBA,
   ElevationStreamer,
+  terrainRadiusForZoom,
   terrainZoomForAltitude
 } from '../src/world/terrain-stream.mjs';
-import { parseAirportFeatures } from '../src/world/osm-airport.mjs';
+import { terrainVertexColor } from '../src/world/global-world.mjs';
+import { loadAirportFeatures, parseAirportFeatures } from '../src/world/osm-airport.mjs';
 import airportData from '../assets/world/airports.json' with { type: 'json' };
 
 const airport = code => airportData.airports.find(item => item.icao === code);
@@ -78,14 +80,14 @@ test('terrain streamer loads nearby chunks, samples elevation, and swaps the act
   const first = streamer.update(10.151047, 76.400838, 900);
   assert.equal(first.zoom, 14);
   await Promise.all([...streamer.pending.values()]);
-  assert.equal(streamer.status().active, 9);
+  assert.equal(streamer.status().active, 25);
   assert.ok(Number.isFinite(streamer.sample(10.151047, 76.400838)));
   const next = streamer.update(10.151047, 76.6, 900);
   await Promise.all([...streamer.pending.values()]);
   assert.equal(next.zoom, 14);
-  assert.equal(streamer.status().active, 9);
-  assert.ok(requests.length > 9);
-  assert.ok(streamer.status().cached <= 18);
+  assert.equal(streamer.status().active, 25);
+  assert.ok(requests.length > 25);
+  assert.ok(streamer.status().cached <= 48);
 });
 
 test('adjacent streamed terrain tiles share identical boundary elevations', async () => {
@@ -117,6 +119,41 @@ test('terrain LOD becomes coarser with aircraft altitude', () => {
   assert.equal(terrainZoomForAltitude(5_000), 12);
   assert.equal(terrainZoomForAltitude(15_000), 10);
   assert.equal(terrainZoomForAltitude(40_000), 8);
+  assert.equal(terrainRadiusForZoom(14), 2);
+  assert.equal(terrainRadiusForZoom(12), 2);
+  assert.equal(terrainRadiusForZoom(10), 1);
+  assert.equal(terrainRadiusForZoom(8), 1);
+  assert.equal(terrainRadiusForZoom(14, 0), 0);
+});
+
+test('terrain LOD hysteresis avoids zoom thrashing near altitude bands', () => {
+  const streamer = new ElevationStreamer({
+    radius: 0,
+    loadTile: async (z, x, y) => makeTile(z, x, y)
+  });
+  assert.equal(streamer.update(10, 76, 500).zoom, 14);
+  assert.equal(streamer.update(10, 76, 1_250).zoom, 14);
+  assert.equal(streamer.update(10, 76, 1_390).zoom, 14);
+  assert.equal(streamer.update(10, 76, 1_400).zoom, 12);
+  assert.equal(streamer.update(10, 76, 1_100).zoom, 12);
+  assert.equal(streamer.update(10, 76, 999).zoom, 14);
+  assert.equal(streamer.update(10, 76, 8_100).zoom, 12);
+  assert.equal(streamer.update(10, 76, 8_200).zoom, 10);
+  assert.equal(streamer.update(10, 76, 24_000).zoom, 10);
+  assert.equal(streamer.update(10, 76, 27_000).zoom, 8);
+  assert.equal(streamer.update(10, 76, 23_000).zoom, 8);
+  assert.equal(streamer.update(10, 76, 22_999).zoom, 10);
+});
+
+test('real DEM elevation and gradients produce shaded terrain colors', () => {
+  const valley = terrainVertexColor(250, 0, 0);
+  const highland = terrainVertexColor(2_500, 0, 0);
+  const shadedSlope = terrainVertexColor(250, 0.9, 0);
+  assert.ok(valley.every(Number.isFinite));
+  assert.ok(highland.every(Number.isFinite));
+  assert.notDeepEqual(valley, highland);
+  assert.notDeepEqual(shadedSlope, valley);
+  assert.deepEqual(terrainVertexColor(-80), [0.12, 0.22, 0.27]);
 });
 
 test('terrain activation never retains tiles outside the new desired ring', async () => {
@@ -135,6 +172,54 @@ test('terrain activation never retains tiles outside the new desired ring', asyn
   assert.equal(status.active, 1);
   assert.equal([...streamer.activeKeys][0], `${status.zoom}/${status.center.x}/${status.center.y}`);
   assert.ok(!streamer.activeKeys.has(oldKey));
+});
+
+test('terrain activation drops stale chunks while a new center tile is unavailable', async () => {
+  const nextCenter = latLonToTile(35, 139, 14);
+  const streamer = new ElevationStreamer({
+    radius: 1,
+    loadTile: async (z, x, y) => makeTile(z, x, y, z)
+  });
+  streamer.update(10, 76, 500);
+  await Promise.all([...streamer.pending.values()]);
+  const oldKeys = new Set(streamer.activeKeys);
+  streamer.loadTile = async (z, x, y) => {
+    if (x === nextCenter.x && y === nextCenter.y) throw new Error('test center tile unavailable');
+    return makeTile(z, x, y, z);
+  };
+  streamer.update(35, 139, 500);
+  assert.equal(streamer.status().active, 0);
+  await Promise.all([...streamer.pending.values()]);
+  const desired = streamer.desiredKeys;
+  assert.equal(streamer.activeKeys.size, 24);
+  assert.ok([...streamer.activeKeys].every(key => desired.has(key)));
+  assert.ok([...streamer.activeKeys].every(key => !oldKeys.has(key)));
+});
+
+test('terrain chunks follow long-distance movement across global regions', async () => {
+  const streamer = new ElevationStreamer({
+    radius: 1,
+    maxMemoryTiles: 36,
+    loadTile: async (z, x, y) => makeTile(z, x, y, z + x / 100_000)
+  });
+  const route = [
+    { lat: 10.151047, lon: 76.400838 },
+    { lat: 25.24979, lon: 55.370992 },
+    { lat: 51.47, lon: -0.4543 },
+    { lat: 40.6413, lon: -73.7781 },
+    { lat: -23.4356, lon: -46.4731 },
+    { lat: -33.8688, lon: 151.2093 },
+    { lat: -77, lon: 166 }
+  ];
+  for (const [index, position] of route.entries()) {
+    streamer.update(position.lat, position.lon, index % 2 ? 9_000 : 500);
+    await Promise.all([...streamer.pending.values()]);
+    const status = streamer.status();
+    assert.equal(status.active, status.desired);
+    assert.ok(Number.isFinite(streamer.sample(position.lat, position.lon)));
+    assert.ok([...streamer.activeKeys].every(key => streamer.desiredKeys.has(key)));
+    assert.ok(status.cached <= 36);
+  }
 });
 
 test('airport runway meshes use real endpoints and runway-aligned headings', () => {
@@ -167,21 +252,53 @@ test('priority airports have genuine endpoint and dimension records', () => {
   }
 });
 
-test('OpenStreetMap airport footprints retain real geometry and typed infrastructure', () => {
+test('OpenStreetMap airport features retain terminals, roads and surrounding land cover', () => {
   const parsed = parseAirportFeatures({
     elements: [
       { type: 'way', id: 1, tags: { aeroway: 'apron' }, geometry: [
         { lat: 10, lon: 76 }, { lat: 10, lon: 76.001 }, { lat: 10.001, lon: 76.001 }, { lat: 10, lon: 76 }
       ] },
-      { type: 'way', id: 2, tags: { building: 'terminal', 'building:levels': '4' }, geometry: [
+      { type: 'way', id: 2, tags: { aeroway: 'terminal', building: 'terminal', 'building:levels': '4' }, geometry: [
         { lat: 10, lon: 76 }, { lat: 10, lon: 76.001 }, { lat: 10.001, lon: 76.001 }, { lat: 10, lon: 76 }
       ] },
-      { type: 'node', id: 3, tags: { aeroway: 'tower' }, geometry: [] }
+      { type: 'way', id: 3, tags: { highway: 'primary', width: '12' }, geometry: [
+        { lat: 10, lon: 76 }, { lat: 10.001, lon: 76.001 }
+      ] },
+      { type: 'way', id: 4, tags: { natural: 'wood' }, geometry: [
+        { lat: 10, lon: 76 }, { lat: 10, lon: 76.001 }, { lat: 10.001, lon: 76.001 }, { lat: 10, lon: 76 }
+      ] },
+      { type: 'node', id: 5, tags: { aeroway: 'tower' }, geometry: [] }
     ]
   });
-  assert.equal(parsed.length, 2);
+  assert.equal(parsed.length, 4);
   assert.equal(parsed[0].kind, 'apron');
+  assert.equal(parsed[1].kind, 'terminal');
   assert.equal(parsed[1].heightM, 12.8);
-  assert.equal(parsed[1].points[0].lat, parsed[1].points.at(-1).lat);
+  assert.equal(parsed[1].points.length, 3);
+  assert.equal(parsed[2].kind, 'road');
+  assert.equal(parsed[2].closed, false);
+  assert.equal(parsed[2].widthM, 12);
+  assert.equal(parsed[3].kind, 'vegetation');
   assert.throws(() => parseAirportFeatures({ elements: null }), /elements array/);
+});
+
+test('airport scenery requests use the airport coordinates and mapped feature classes', async () => {
+  let requestUrl = '';
+  const features = await loadAirportFeatures(
+    { icao: 'VOCI', lat: 10.151047, lon: 76.400838 },
+    {
+      endpoint: 'https://overpass.test/api',
+      cacheStorage: null,
+      fetchImpl: async url => {
+        requestUrl = url;
+        return new Response(JSON.stringify({ elements: [] }), { status: 200 });
+      }
+    }
+  );
+  const query = new URL(requestUrl).searchParams.get('data');
+  assert.deepEqual(features, []);
+  assert.ok(query.includes('10.151047,76.400838'));
+  assert.ok(query.includes('["highway"'));
+  assert.ok(query.includes('["waterway"'));
+  assert.ok(query.includes('["building"]'));
 });

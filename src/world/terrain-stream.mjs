@@ -10,6 +10,24 @@ export function terrainZoomForAltitude(altitudeM) {
   return 8;
 }
 
+function terrainZoomWithHysteresis(altitudeM, currentZoom) {
+  const levels = [14, 12, 10, 8];
+  let level = levels.indexOf(currentZoom);
+  if (level < 0) return terrainZoomForAltitude(altitudeM);
+  const switchUp = [1_400, 8_200, 27_000];
+  const switchDown = [1_000, 7_200, 23_000];
+  while (level < levels.length - 1 && altitudeM >= switchUp[level]) level++;
+  while (level > 0 && altitudeM < switchDown[level - 1]) level--;
+  return levels[level];
+}
+
+export function terrainRadiusForZoom(zoom, baseRadius = 1) {
+  if (!Number.isInteger(zoom) || !Number.isInteger(baseRadius) || baseRadius < 0 || baseRadius > 4) {
+    throw new RangeError('Terrain zoom and base radius are invalid');
+  }
+  return baseRadius === 0 ? 0 : zoom >= 12 ? Math.min(4, baseRadius + 1) : baseRadius;
+}
+
 export function terrariumHeight(r, g, b) {
   return r * 256 + g + b / 256 - 32_768;
 }
@@ -120,7 +138,7 @@ export class ElevationStreamer {
   }
 
   update(lat, lon, altitudeM) {
-    const zoom = terrainZoomForAltitude(altitudeM);
+    const zoom = terrainZoomWithHysteresis(altitudeM, this.zoom);
     const center = tileCoordinate(lat, lon, zoom);
     if (this.center?.key === center.key && this.zoom === zoom) return this.status();
     this.center = center;
@@ -128,10 +146,11 @@ export class ElevationStreamer {
     this.generation++;
     const n = 2 ** zoom;
     const desired = new Set();
-    for (let dy = -this.radius; dy <= this.radius; dy++) {
+    const radius = terrainRadiusForZoom(zoom, this.radius);
+    for (let dy = -radius; dy <= radius; dy++) {
       const y = center.y + dy;
       if (y < 0 || y >= n) continue;
-      for (let dx = -this.radius; dx <= this.radius; dx++) {
+      for (let dx = -radius; dx <= radius; dx++) {
         const x = (center.x + dx + n) % n;
         desired.add(tileKey(zoom, x, y));
       }
@@ -168,12 +187,9 @@ export class ElevationStreamer {
   }
 
   #activateLoadedArea() {
-    const centerLoaded = this.tiles.has(this.center?.key);
     const complete = [...this.desiredKeys].every(key => this.tiles.has(key));
     if (complete) this.activeKeys = new Set(this.desiredKeys);
-    else if (centerLoaded) {
-      this.activeKeys = new Set([...this.desiredKeys].filter(key => this.tiles.has(key)));
-    }
+    else this.activeKeys = new Set([...this.desiredKeys].filter(key => this.tiles.has(key)));
   }
 
   #reconcileEdges() {

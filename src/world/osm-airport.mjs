@@ -2,6 +2,14 @@ export const OPENSTREETMAP_ATTRIBUTION = '© OpenStreetMap contributors (ODbL)';
 export const OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interpreter';
 const CACHE_NAME = 'skybound-osm-airport-areas-v1';
 const MAX_CACHED_AIRPORTS = 64;
+const FEATURE_QUERY = [
+  'way(around:4500,{lat},{lon})["aeroway"~"^(terminal|hangar|tower|apron|taxiway)$"]',
+  'way(around:4500,{lat},{lon})["building"]',
+  'way(around:4500,{lat},{lon})["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|service)$"]',
+  'way(around:4500,{lat},{lon})["waterway"~"^(river|stream|canal)$"]',
+  'way(around:4500,{lat},{lon})["natural"~"^(water|wood|scrub)$"]',
+  'way(around:4500,{lat},{lon})["landuse"~"^(forest|residential|industrial|commercial|grass|meadow|farmland)$"]'
+].join(';');
 
 function measuredHeight(tags) {
   const raw = String(tags.height || '').trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*(ft|feet|m)?$/i);
@@ -14,22 +22,39 @@ export function parseAirportFeatures(payload, maxFeatures = 2_000) {
   if (!Array.isArray(payload?.elements)) throw new TypeError('OpenStreetMap response has no elements array');
   const features = [];
   for (const element of payload.elements) {
-    if (element.type !== 'way' || !Array.isArray(element.geometry) || element.geometry.length < 4) continue;
+    if (element.type !== 'way' || !Array.isArray(element.geometry) || element.geometry.length < 2) continue;
     const tags = element.tags || {};
     const aeroway = tags.aeroway || '';
     const building = tags.building || '';
+    const highway = tags.highway || '';
     const surface = aeroway === 'apron' || aeroway === 'taxiway';
     const structure = !!building || ['terminal', 'hangar', 'tower'].includes(aeroway);
-    if (!surface && !structure) continue;
+    const road = !!highway;
+    const waterway = !!tags.waterway;
+    const area = !!tags.natural || !!tags.landuse;
+    if (!surface && !structure && !road && !waterway && !area) continue;
     const points = element.geometry.map(point => ({ lat: Number(point.lat), lon: Number(point.lon) }));
     if (points.some(point => !Number.isFinite(point.lat) || !Number.isFinite(point.lon))) continue;
-    if (points[0].lat !== points.at(-1).lat || points[0].lon !== points.at(-1).lon) points.push(points[0]);
+    const closed = points[0].lat === points.at(-1).lat && points[0].lon === points.at(-1).lon;
+    if ((surface || structure || area) && !closed) continue;
+    if (closed) points.pop();
     features.push({
       id: `${element.type}/${element.id}`,
-      kind: surface ? aeroway : 'building',
+      kind: surface ? aeroway
+        : structure ? (aeroway || 'building')
+        : road ? 'road'
+        : waterway ? 'waterway'
+        : tags.natural === 'water' ? 'water'
+        : tags.natural === 'wood' || tags.natural === 'scrub' || tags.landuse === 'forest' ? 'vegetation'
+        : tags.landuse === 'grass' || tags.landuse === 'meadow' || tags.landuse === 'farmland' ? 'field'
+        : tags.landuse,
       name: tags.name || '',
       heightM: structure ? measuredHeight(tags) : 0,
-      points
+      roadClass: highway,
+      widthM: Number.parseFloat(tags.width) || 0,
+      bridge: tags.bridge === 'yes',
+      points,
+      closed
     });
     if (features.length >= maxFeatures) break;
   }
@@ -46,7 +71,7 @@ export async function loadAirportFeatures(airport, {
     throw new TypeError('OpenStreetMap airport query requires a real airport coordinate');
   }
   if (!fetchImpl) throw new Error('Fetch is unavailable; OpenStreetMap airport areas cannot be loaded');
-  const query = `[out:json][timeout:18];(way(around:4500,${airport.lat},${airport.lon})["aeroway"~"^(terminal|hangar|tower|apron|taxiway)$"];way(around:4500,${airport.lat},${airport.lon})["building"];);out tags geom;`;
+  const query = `[out:json][timeout:18];(${FEATURE_QUERY.replaceAll('{lat}', String(airport.lat)).replaceAll('{lon}', String(airport.lon))};);out tags geom;`;
   const url = `${endpoint}?data=${encodeURIComponent(query)}`;
   const cache = cacheStorage?.open ? await cacheStorage.open(CACHE_NAME) : null;
   let response = cache ? await cache.match(url) : null;

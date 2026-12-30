@@ -37,8 +37,13 @@ The 3D terrain streamer requests Mapzen Terrarium-encoded elevation PNG tiles
 from the `elevation-tiles-prod` bucket at
 `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/`. It decodes the
 elevations into meshes around the aircraft and selects zoom levels 14, 12, 10,
-or 8 based on altitude. Adjacent loaded tile edges are reconciled to avoid
-height seams. The browser keeps an in-memory working set and uses Cache
+or 8 based on altitude, with hysteresis at band edges to avoid rapid LOD
+switching. It streams a 5-by-5 tile neighborhood at zoom 14/12 and a 3-by-3
+neighborhood at zoom 10/8 to balance ground coverage against mesh and request
+cost. Mesh color blends elevation bands with slope-aware rock tones and relief
+shading derived from neighboring real elevation samples. This is shaded DEM
+terrain, not satellite imagery. Adjacent loaded tile edges are reconciled to
+avoid height seams. The browser keeps an in-memory working set and uses Cache
 Storage for recently fetched tile responses (up to 256 entries).
 
 No DEM rasters are bundled. A browser needs network access to the tile host
@@ -51,13 +56,14 @@ underlying sources and their regional credits vary.
 
 ## Airport-area scenery
 
-When a flight is started, SKYBOUND requests OpenStreetMap ways within 4.5 km
-of nearby airports within 4.5 km through the public Overpass API.
-Mapped aprons, taxiways, terminals, hangars, towers, and building footprints
-are rendered when present. Nearby runway geometry is retained for up to six
-airports within 150 km; building and pavement queries are limited to airports
-within 40 km. Responses are cached in browser Cache Storage (up to 64 airport
-queries).
+When a flight starts, SKYBOUND requests OpenStreetMap ways within 4.5 km of
+nearby airports through the public Overpass API. Mapped aprons, taxiways,
+terminals, hangars, towers, building footprints, major local roads, waterways,
+and tagged vegetation/land-use areas are rendered when present. Features of
+each type are combined into a small number of meshes per airport to reduce
+draw calls. Nearby runway geometry is retained for up to six airports within
+150 km; building and pavement queries are limited to airports within 40 km.
+Responses are cached in browser Cache Storage (up to 64 airport queries).
 Coverage and service availability vary; these features are not bundled, and
 the runway remains available from the local OurAirports record if the query
 fails. OpenStreetMap data is © OpenStreetMap contributors and available under
@@ -66,8 +72,11 @@ the Open Database License (ODbL); the attribution string is exported by
 airport features are present.
 
 The current 3D world does not yet stream global OSM roads, bridges, forests,
-city building footprints, or detailed airport services beyond the queried
-airport areas. Natural Earth rivers and lakes remain overview vectors rather
-than 3D water features. Global route movement is integrated with geographic
-position, but the automated route test covers a 120-second VOCI-to-OMDB
-segment, not a complete cross-continent flight or landing.
+or city building footprints beyond queried airport areas, and it does not
+include global satellite imagery. Natural Earth rivers and lakes remain
+overview vectors rather than 3D water features. Global route movement is
+integrated with geographic position, but the automated route test covers a
+120-second VOCI-to-OMDB segment, not a complete cross-continent flight or
+landing. External data sources were unreachable in the development
+environment, so live DEM and Overpass coverage still requires verification
+from a browser with network access.

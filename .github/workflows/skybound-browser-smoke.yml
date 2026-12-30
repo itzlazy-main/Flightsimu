@@ -88,6 +88,14 @@ jobs:
                 globalStart.world.runwayAlignment.airport !== 'VOCI' || globalStart.world.runwayAlignment.headingErrorDeg > 2) {
               throw new Error('Global runway start is not geographically aligned: ' + JSON.stringify(globalStart));
             }
+            const airportScenery = await page.evaluate(() => window.__OPEN_GAME_TEST__.airportSceneryChecks());
+            const vociScenery = airportScenery.find(item => item.airport === 'VOCI');
+            if (!vociScenery || vociScenery.featureCount !== 5 || vociScenery.batches.length !== 5 ||
+                !vociScenery.batches.some(name => name.includes('terminal')) ||
+                !vociScenery.batches.some(name => name.includes('road'))) {
+              throw new Error('Mapped airport pavement/buildings/roads did not render in batches: ' + JSON.stringify(airportScenery));
+            }
+            console.log('PASS: mapped airport terminal, apron, road, waterway and vegetation scenery', JSON.stringify(vociScenery));
             const globalRoute = await page.evaluate(() => window.__OPEN_GAME_TEST__.globalRouteDiagnostic(120));
             if (!globalRoute.global || globalRoute.reason || globalRoute.travelledM < 10000 ||
                 globalRoute.distanceAfterM >= globalRoute.distanceBeforeM ||

@@ -1,4 +1,4 @@
-import { localCoordinates } from './geodesy.mjs';
+import { EARTH_RADIUS_M, localCoordinates } from './geodesy.mjs';
 import { runwayAlignment, runwayFootprint } from './airport-world.mjs';
 import { createTerrariumTileLoader, ElevationStreamer, terrainTileCenter } from './terrain-stream.mjs';
 import { loadAirportFeatures } from './osm-airport.mjs';
@@ -6,12 +6,37 @@ import { loadAirportFeatures } from './osm-airport.mjs';
 const TILE_SEGMENTS = 48;
 const FT_TO_M = 0.3048;
 
-function terrainColor(height) {
-  if (height < 0) return [0.105, 0.19, 0.235];
-  if (height < 250) return [0.28, 0.39, 0.25];
-  if (height < 1_000) return [0.32, 0.38, 0.26];
-  if (height < 2_500) return [0.40, 0.39, 0.33];
-  return [0.62, 0.61, 0.56];
+const TERRAIN_PALETTE = [
+  [0, [0.34, 0.41, 0.29]],
+  [120, [0.34, 0.43, 0.30]],
+  [650, [0.36, 0.42, 0.30]],
+  [1_600, [0.42, 0.42, 0.36]],
+  [3_000, [0.53, 0.51, 0.44]],
+  [4_500, [0.68, 0.66, 0.60]],
+  [6_000, [0.86, 0.87, 0.84]]
+];
+const ROCK_COLOR = [0.52, 0.50, 0.46];
+const RELIEF_LIGHT = [0.38, 0.84, 0.39];
+
+export function terrainVertexColor(height, gradientX = 0, gradientZ = 0) {
+  if (height < 0) return [0.12, 0.22, 0.27];
+  const elevation = Math.max(0, height);
+  let lower = TERRAIN_PALETTE[0], upper = TERRAIN_PALETTE.at(-1);
+  for (let index = 1; index < TERRAIN_PALETTE.length; index++) {
+    if (elevation <= TERRAIN_PALETTE[index][0]) {
+      lower = TERRAIN_PALETTE[index - 1];
+      upper = TERRAIN_PALETTE[index];
+      break;
+    }
+  }
+  const amount = Math.max(0, Math.min(1, (elevation - lower[0]) / (upper[0] - lower[0])));
+  const base = lower[1].map((component, index) => component + (upper[1][index] - component) * amount);
+  const slope = Math.atan(Math.hypot(gradientX, gradientZ));
+  const rock = Math.max(0, Math.min(1, (slope - 0.35) / 0.65));
+  const normalLength = Math.hypot(gradientX, gradientZ, 1);
+  const illumination = Math.max(0, (-gradientX * RELIEF_LIGHT[0] + RELIEF_LIGHT[1] - gradientZ * RELIEF_LIGHT[2]) / normalLength);
+  const shade = 0.68 + illumination * 0.43;
+  return base.map((component, index) => (component * (1 - rock) + ROCK_COLOR[index] * rock) * shade);
 }
 
 function lineGeometry(THREE, points) {
@@ -99,6 +124,11 @@ function buildAirportGroup(THREE, airport) {
 function buildTerrainMesh(THREE, tile) {
   const center = terrainTileCenter(tile);
   const positions = [], colors = [], indices = [];
+  const latitude = center.lat * Math.PI / 180;
+  const pixelWidthM = Math.max(0.01, EARTH_RADIUS_M * Math.cos(latitude) *
+    (tile.bounds.east - tile.bounds.west) * Math.PI / 180 / (tile.width - 1));
+  const pixelHeightM = Math.max(0.01, EARTH_RADIUS_M *
+    (tile.bounds.north - tile.bounds.south) * Math.PI / 180 / (tile.height - 1));
   for (let row = 0; row <= TILE_SEGMENTS; row++) {
     const v = row / TILE_SEGMENTS;
     const y = Math.round(v * (tile.height - 1));
@@ -109,8 +139,14 @@ function buildTerrainMesh(THREE, tile) {
       const lon = tile.bounds.west + (tile.bounds.east - tile.bounds.west) * u;
       const h = tile.elevations[y * tile.width + x];
       const local = localCoordinates(center, { lat, lon });
+      const west = tile.elevations[y * tile.width + Math.max(0, x - 1)];
+      const east = tile.elevations[y * tile.width + Math.min(tile.width - 1, x + 1)];
+      const north = tile.elevations[Math.max(0, y - 1) * tile.width + x];
+      const south = tile.elevations[Math.min(tile.height - 1, y + 1) * tile.width + x];
+      const dx = (east - west) / (Math.max(1, Math.min(tile.width - 1, x + 1) - Math.max(0, x - 1)) * pixelWidthM);
+      const dz = (north - south) / (Math.max(1, Math.min(tile.height - 1, y + 1) - Math.max(0, y - 1)) * pixelHeightM);
       positions.push(local.x, h, local.z);
-      colors.push(...terrainColor(h));
+      colors.push(...terrainVertexColor(h, dx, dz));
     }
   }
   for (let row = 0; row < TILE_SEGMENTS; row++) {
@@ -139,32 +175,108 @@ function buildOSMGroup(THREE, airport, features) {
   const group = new THREE.Group();
   group.name = `${airport.icao} · OpenStreetMap airport areas`;
   const materials = {
-    apron: new THREE.MeshStandardMaterial({ color: 0x555b5d, roughness: 0.96, side: THREE.DoubleSide }),
-    taxiway: new THREE.MeshStandardMaterial({ color: 0x42494d, roughness: 0.95, side: THREE.DoubleSide }),
-    terminal: new THREE.MeshStandardMaterial({ color: 0x8c979b, roughness: 0.74, metalness: 0.08 }),
-    hangar: new THREE.MeshStandardMaterial({ color: 0x747e83, roughness: 0.82 }),
-    tower: new THREE.MeshStandardMaterial({ color: 0xa2a9a9, roughness: 0.76 }),
-    building: new THREE.MeshStandardMaterial({ color: 0x717977, roughness: 0.86 })
+    apron: new THREE.MeshStandardMaterial({ color: 0x646a6c, roughness: 0.94, side: THREE.DoubleSide }),
+    taxiway: new THREE.MeshStandardMaterial({ color: 0x4c5356, roughness: 0.94, side: THREE.DoubleSide }),
+    terminal: new THREE.MeshStandardMaterial({ color: 0x939b9e, roughness: 0.72, metalness: 0.08 }),
+    hangar: new THREE.MeshStandardMaterial({ color: 0x788184, roughness: 0.82 }),
+    tower: new THREE.MeshStandardMaterial({ color: 0xa8afae, roughness: 0.76 }),
+    building: new THREE.MeshStandardMaterial({ color: 0x7d8582, roughness: 0.84 }),
+    road: new THREE.MeshStandardMaterial({ color: 0x343a3b, roughness: 0.96, side: THREE.DoubleSide }),
+    waterway: new THREE.MeshStandardMaterial({ color: 0x426e7e, roughness: 0.38, metalness: 0.08, side: THREE.DoubleSide }),
+    water: new THREE.MeshStandardMaterial({ color: 0x4d7b8a, roughness: 0.38, metalness: 0.08, side: THREE.DoubleSide }),
+    vegetation: new THREE.MeshStandardMaterial({ color: 0x405e43, roughness: 0.95, side: THREE.DoubleSide }),
+    field: new THREE.MeshStandardMaterial({ color: 0x78764c, roughness: 0.95, side: THREE.DoubleSide }),
+    residential: new THREE.MeshStandardMaterial({ color: 0x565d53, roughness: 0.96, side: THREE.DoubleSide }),
+    industrial: new THREE.MeshStandardMaterial({ color: 0x5c6262, roughness: 0.96, side: THREE.DoubleSide }),
+    commercial: new THREE.MeshStandardMaterial({ color: 0x666a63, roughness: 0.96, side: THREE.DoubleSide })
   };
+  const buckets = new Map();
+  const roadWidths = { motorway: 19, trunk: 16, primary: 12, secondary: 9, tertiary: 7, residential: 5.5, service: 4 };
+
+  function append(kind, geometry) {
+    const position = geometry.getAttribute('position');
+    if (!position) {
+      geometry.dispose();
+      return;
+    }
+    let bucket = buckets.get(kind);
+    if (!bucket) {
+      bucket = { positions: [], indices: [], features: 0 };
+      buckets.set(kind, bucket);
+    }
+    const base = bucket.positions.length / 3;
+    for (const component of position.array) bucket.positions.push(component);
+    if (geometry.index) {
+      for (const index of geometry.index.array) bucket.indices.push(base + index);
+    } else {
+      for (let index = 0; index < position.count; index++) bucket.indices.push(base + index);
+    }
+    bucket.features++;
+    geometry.dispose();
+  }
+
+  function roadGeometry(points, width, bridge) {
+    const positions = [], indices = [];
+    for (let index = 0; index < points.length - 1; index++) {
+      const start = points[index], end = points[index + 1];
+      const dx = end.x - start.x, dz = end.z - start.z;
+      const length = Math.hypot(dx, dz);
+      if (length < 1) continue;
+      const nx = -dz / length * width / 2, nz = dx / length * width / 2;
+      const base = positions.length / 3;
+      const y = bridge ? 1.3 : 0.12;
+      positions.push(
+        start.x + nx, y, start.z + nz,
+        start.x - nx, y, start.z - nz,
+        end.x + nx, y, end.z + nz,
+        end.x - nx, y, end.z - nz
+      );
+      indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    }
+    if (!indices.length) return null;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+
   for (const feature of features) {
-    const ring = feature.points.slice(0, -1).map(point => localCoordinates(airport, point));
-    if (ring.length < 3) continue;
+    const ring = feature.points.map(point => localCoordinates(airport, point));
+    if (feature.closed && (feature.kind === 'road' || feature.kind === 'waterway')) ring.push(ring[0]);
+    if (ring.length < (feature.kind === 'road' || feature.kind === 'waterway' ? 2 : 3)) continue;
+    if (ring.some(point => Math.abs(point.x) > 10_000 || Math.abs(point.z) > 10_000)) continue;
+    if (feature.kind === 'road' || feature.kind === 'waterway') {
+      const roadWidth = feature.kind === 'waterway' ? 12 : feature.widthM || roadWidths[feature.roadClass] || 4;
+      const geometry = roadGeometry(ring, roadWidth, feature.bridge);
+      if (geometry) append(feature.kind, geometry);
+      continue;
+    }
     const shape = new THREE.Shape();
     shape.moveTo(ring[0].x, -ring[0].z);
     for (const point of ring.slice(1)) shape.lineTo(point.x, -point.z);
     shape.closePath();
-    const building = feature.kind === 'building' || ['terminal', 'hangar', 'tower'].includes(feature.kind);
+    const building = ['building', 'terminal', 'hangar', 'tower'].includes(feature.kind);
     const geometry = building
       ? new THREE.ExtrudeGeometry(shape, { depth: Math.max(4, feature.heightM), bevelEnabled: false, steps: 1 })
       : new THREE.ShapeGeometry(shape);
     geometry.rotateX(-Math.PI / 2);
-    const material = materials[feature.kind] || materials.building;
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = `OSM ${feature.kind} ${feature.id}${feature.name ? ` · ${feature.name}` : ''}`;
+    append(materials[feature.kind] ? feature.kind : 'building', geometry);
+  }
+  for (const [kind, bucket] of buckets) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.positions, 3));
+    geometry.setIndex(bucket.indices);
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, materials[kind] || materials.building);
+    mesh.name = `OpenStreetMap ${kind} · ${bucket.features} mapped features`;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  group.userData.featureCount = group.children.length;
+  for (const [kind, material] of Object.entries(materials)) {
+    if (!buckets.has(kind)) material.dispose();
+  }
+  group.userData.featureCount = [...buckets.values()].reduce((count, bucket) => count + bucket.features, 0);
   return group;
 }
 
@@ -185,6 +297,8 @@ export class GlobalWorld {
     this.airportMeshes = new Map();
     this.airportFeatureErrors = new Map();
     this.airportFeatureRequests = new Set();
+    this.airportFeatureLoading = new Set();
+    this.airportFeatureQueue = [];
     this.airportScanPosition = null;
     this.visibleKeys = new Set();
     this.lastDatum = 0;
@@ -203,7 +317,10 @@ export class GlobalWorld {
     });
     const water = new THREE.Mesh(
       new THREE.PlaneGeometry(240_000, 240_000),
-      new THREE.MeshBasicMaterial({ color: 0x19475c, side: THREE.DoubleSide })
+      new THREE.MeshStandardMaterial({
+        color: 0x234d5a, roughness: 0.34, metalness: 0.08,
+        side: THREE.DoubleSide
+      })
     );
     water.name = 'Global sea-level reference';
     water.rotation.x = -Math.PI / 2;
@@ -228,6 +345,7 @@ export class GlobalWorld {
     this.airportMeshes.delete(icao);
     this.airportFeatureErrors.delete(icao);
     this.airportFeatureRequests.delete(icao);
+    this.airportFeatureQueue = this.airportFeatureQueue.filter(item => item.airport.icao !== icao);
   }
 
   #clearAirports() {
@@ -238,18 +356,27 @@ export class GlobalWorld {
     if (this.airportScanPosition &&
         Math.hypot(...Object.values(localCoordinates(this.airportScanPosition, position))) < 30_000) return;
     this.airportScanPosition = { ...position };
-    const nearby = this.airports.map(airport => ({
+    const candidates = this.airports.map(airport => ({
       airport,
       offset: localCoordinates(position, airport)
     })).map(item => ({ ...item, distance: Math.hypot(item.offset.x, item.offset.z) }))
       .filter(item => item.distance <= 150_000)
       .sort((a, b) => a.distance - b.distance)
-      .slice(0, 6);
+    const byCode = new Map(candidates.map(item => [item.airport.icao, item]));
+    const nearby = [];
     for (const airport of this.seedAirports || []) {
-      if (nearby.some(item => item.airport.icao === airport.icao)) continue;
+      if (nearby.length >= 6) break;
+      if (byCode.has(airport.icao)) {
+        nearby.push(byCode.get(airport.icao));
+        continue;
+      }
       const offset = localCoordinates(position, airport);
       const distance = Math.hypot(offset.x, offset.z);
       if (distance <= 150_000) nearby.push({ airport, offset, distance });
+    }
+    for (const item of candidates) {
+      if (nearby.length >= 6) break;
+      if (!nearby.some(current => current.airport.icao === item.airport.icao)) nearby.push(item);
     }
     const desired = new Set(nearby.map(item => item.airport.icao));
     for (const [icao, group] of this.airportMeshes) {
@@ -266,6 +393,20 @@ export class GlobalWorld {
       const group = this.airportMeshes.get(airport.icao);
       if (!group) continue;
       this.airportFeatureRequests.add(airport.icao);
+      this.airportFeatureQueue.push({ airport, group });
+    }
+    this.#pumpAirportFeatures();
+  }
+
+  #pumpAirportFeatures() {
+    while (this.airportFeatureLoading.size < 2 && this.airportFeatureQueue.length) {
+      const index = this.airportFeatureQueue.findIndex(({ airport, group }) =>
+        !this.airportFeatureLoading.has(airport.icao) &&
+        this.airportMeshes.get(airport.icao) === group &&
+        this.airportFeatureRequests.has(airport.icao));
+      if (index < 0) return;
+      const { airport, group } = this.airportFeatureQueue.splice(index, 1)[0];
+      this.airportFeatureLoading.add(airport.icao);
       Promise.resolve().then(() => this.loadAirportFeatures(airport)).then(features => {
         if (this.airportMeshes.get(airport.icao) !== group) return;
         const scenery = buildOSMGroup(this.THREE, airport, features);
@@ -274,6 +415,9 @@ export class GlobalWorld {
       }).catch(error => {
         this.airportFeatureErrors.set(airport.icao, error.message);
         this.onAirportError(error, airport);
+      }).finally(() => {
+        this.airportFeatureLoading.delete(airport.icao);
+        this.#pumpAirportFeatures();
       });
     }
   }
