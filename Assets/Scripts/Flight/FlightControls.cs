@@ -36,7 +36,7 @@ namespace Skybound.Flight
             }
             brakes = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.JoystickButton0);
             gearTogglePressed = Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.JoystickButton1);
-            resetPressed = Input.GetKeyDown(KeyCode.R);
+            resetPressed = Input.GetKeyDown(KeyCode.R);\n            flapTogglePressed = Input.GetKeyDown(KeyCode.F);\n            if (flapTogglePressed) flaps = flaps >= 0.95f ? 0f : 1f;
 
             if (Input.GetKeyDown(KeyCode.JoystickButton4)) throttle = Mathf.Clamp01(throttle - 0.05f);
             if (Input.GetKeyDown(KeyCode.JoystickButton5)) throttle = Mathf.Clamp01(throttle + 0.05f);
