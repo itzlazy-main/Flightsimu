@@ -4579,8 +4579,11 @@ function addAircraftDetail(index){
  box(cabin,0x273a49,0,-.40,panelZ+2.37,.92,.85,.20);
  for(let side of [-1,1])beam(cabin,0x71818c,V(side*.31,-.72,panelZ+1.95),V(side*.31,.02,panelZ+2.25),.035);
 }
+// Polish the real aircraft meshes on every aircraft, including procedural fallback models.
+function applyAircraftFinish(root){root.traverse(o=>{if(!o.isMesh||!o.material)return;const polish=m=>{const q=m.clone();q.roughness=.22;q.metalness=.78;q.envMapIntensity=1.35;q.needsUpdate=true;return q};o.material=Array.isArray(o.material)?o.material.map(polish):polish(o.material)})}
 aircraftProfiles.forEach((p,i)=>makeAircraftVisual(p,i));
 aircraftProfiles.forEach((p,i)=>addAircraftDetail(i));
+aircraftVisuals.forEach(v=>{if(v?.root)applyAircraftFinish(v.root)});
 function selectAircraftVisual(a){const idx=aircraftProfiles.indexOf(a.profile);craft.visible=idx<0;aircraftVisuals.forEach((v,i)=>{if(v)v.root.visible=i===idx});}
 selectAircraftVisual({profile:aircraftProfiles[0]});
 /* Licensed production aircraft models: amvlab/aircraft-models, CC BY 4.0.
@@ -4608,8 +4611,9 @@ async function loadRealAircraftModels(){
      if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
       if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{
        // Polished aviation-metal finish while retaining the original airline paint colours.
-       m.roughness=Math.min(.34,Math.max(.16,m.roughness??.3));
-       m.metalness=Math.max(.62,Math.min(.88,m.metalness??.65));
+       m.roughness=.22;
+       m.metalness=.78;
+       m.envMapIntensity=1.35;
        if(/engine|turbine|fan|exhaust|nozzle/i.test(o.name||'')){m.emissive=new T.Color(0x123c55);m.emissiveIntensity=.48}
        m.needsUpdate=true;
       })}
