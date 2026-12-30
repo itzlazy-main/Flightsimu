@@ -46,6 +46,16 @@ terrain, not satellite imagery. Adjacent loaded tile edges are reconciled to
 avoid height seams. The browser keeps an in-memory working set and uses Cache
 Storage for recently fetched tile responses (up to 256 entries).
 
+Terrain meshes use Three.js standard PBR lighting with DEM-derived normals,
+slope/elevation material blending, geographically anchored procedural albedo
+detail, and a small DEM-cavity occlusion term. Detail fades with camera
+distance and is scaled by the Low/Medium/High graphics preset. The cavity term
+is terrain-derived shading, not screen-space ambient occlusion. No satellite
+imagery or licensed normal/roughness image set is bundled; procedural detail
+must not be mistaken for real imagery. Water uses animated wave normals,
+Fresnel response, and a shader-derived reflection of the current sky and sun;
+it does not reflect terrain or airport structures.
+
 No DEM rasters are bundled. A browser needs network access to the tile host
 for terrain outside its cache. If requests fail, the simulator reports that
 elevation is unavailable; collision checks cannot use real terrain where a

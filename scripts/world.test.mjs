@@ -21,7 +21,7 @@ import {
   terrainRadiusForZoom,
   terrainZoomForAltitude
 } from '../src/world/terrain-stream.mjs';
-import { terrainVertexColor } from '../src/world/global-world.mjs';
+import { terrainVertexColor, terrainVertexOcclusion } from '../src/world/global-world.mjs';
 import { loadAirportFeatures, openStreetMapStats, parseAirportFeatures } from '../src/world/osm-airport.mjs';
 import airportData from '../assets/world/airports.json' with { type: 'json' };
 
@@ -255,6 +255,16 @@ test('real DEM elevation and gradients produce shaded terrain colors', () => {
   assert.notDeepEqual(valley, highland);
   assert.notDeepEqual(shadedSlope, valley);
   assert.deepEqual(terrainVertexColor(-80), [0.12, 0.22, 0.27]);
+});
+
+test('DEM cavity shading darkens a basin without darkening a ridge', () => {
+  const basin = new Float32Array(25).fill(0);
+  const ridge = new Float32Array(25).fill(0);
+  basin[12] = -100;
+  ridge[12] = 100;
+  assert.ok(terrainVertexOcclusion(basin, 5, 5, 2, 2, 1) > 0.5);
+  assert.equal(terrainVertexOcclusion(ridge, 5, 5, 2, 2, 1), 0);
+  assert.equal(terrainVertexOcclusion(new Float32Array(25).fill(0), 5, 5, 2, 2, 1), 0);
 });
 
 test('terrain activation never retains tiles outside the new desired ring', async () => {

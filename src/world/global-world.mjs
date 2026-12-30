@@ -17,6 +17,36 @@ const TERRAIN_PALETTE = [
 ];
 const ROCK_COLOR = [0.52, 0.50, 0.46];
 const RELIEF_LIGHT = [0.38, 0.84, 0.39];
+const terrainShaderDetail = { value: 1 };
+
+export function setTerrainShaderDetail(value) {
+  if (!Number.isFinite(value) || value < 0 || value > 1) {
+    throw new RangeError('Terrain shader detail must be between zero and one');
+  }
+  terrainShaderDetail.value = value;
+}
+
+export function terrainVertexOcclusion(elevations, width, height, x, y, radius = 5) {
+  if (!(elevations instanceof Float32Array) || !Number.isInteger(width) || !Number.isInteger(height) ||
+      width < 3 || height < 3 || elevations.length !== width * height ||
+      !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= width || y < 0 || y >= height ||
+      !Number.isInteger(radius) || radius < 1) {
+    throw new RangeError('Terrain occlusion requires a valid elevation grid and sample position');
+  }
+  const center = elevations[y * width + x];
+  if (!Number.isFinite(center)) return 0;
+  const offsets = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  let surrounding = 0, samples = 0;
+  for (const [dx, dy] of offsets) {
+    const sampleX = Math.max(0, Math.min(width - 1, x + dx * radius));
+    const sampleY = Math.max(0, Math.min(height - 1, y + dy * radius));
+    const elevation = elevations[sampleY * width + sampleX];
+    if (!Number.isFinite(elevation)) continue;
+    surrounding += elevation;
+    samples++;
+  }
+  return samples ? Math.max(0, Math.min(1, (surrounding / samples - center) / 180)) : 0;
+}
 
 export function terrainVertexColor(height, gradientX = 0, gradientZ = 0) {
   if (height < 0) return [0.12, 0.22, 0.27];
@@ -123,7 +153,7 @@ function buildAirportGroup(THREE, airport) {
 
 function buildTerrainMesh(THREE, tile) {
   const center = terrainTileCenter(tile);
-  const positions = [], colors = [], indices = [];
+  const positions = [], colors = [], geographic = [], factors = [], indices = [];
   const latitude = center.lat * Math.PI / 180;
   const pixelWidthM = Math.max(0.01, EARTH_RADIUS_M * Math.cos(latitude) *
     (tile.bounds.east - tile.bounds.west) * Math.PI / 180 / (tile.width - 1));
@@ -147,6 +177,8 @@ function buildTerrainMesh(THREE, tile) {
       const dz = (north - south) / (Math.max(1, Math.min(tile.height - 1, y + 1) - Math.max(0, y - 1)) * pixelHeightM);
       positions.push(local.x, h, local.z);
       colors.push(...terrainVertexColor(h, dx, dz));
+      geographic.push(lat, lon);
+      factors.push(Math.atan(Math.hypot(dx, dz)), terrainVertexOcclusion(tile.elevations, tile.width, tile.height, x, y));
     }
   }
   for (let row = 0; row < TILE_SEGMENTS; row++) {
@@ -159,11 +191,35 @@ function buildTerrainMesh(THREE, tile) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('terrainGeo', new THREE.Float32BufferAttribute(geographic, 2));
+  geometry.setAttribute('terrainFactors', new THREE.Float32BufferAttribute(factors, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.97, metalness: 0, side: THREE.DoubleSide
-  }));
+  });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.terrainDetail = terrainShaderDetail;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      '#include <common>\nattribute vec2 terrainGeo;\nattribute vec2 terrainFactors;\nvarying vec2 vTerrainGeo;\nvarying vec2 vTerrainFactors;\nvarying float vTerrainElevation;\nvarying float vTerrainViewDistance;'
+    ).replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvTerrainGeo = terrainGeo;\nvTerrainFactors = terrainFactors;\nvTerrainElevation = position.y;\nvTerrainViewDistance = length((modelViewMatrix * vec4(position,1.0)).xyz);'
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      '#include <common>\nuniform float terrainDetail;\nvarying vec2 vTerrainGeo;\nvarying vec2 vTerrainFactors;\nvarying float vTerrainElevation;\nvarying float vTerrainViewDistance;\nfloat terrainHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat terrainNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(terrainHash(i),terrainHash(i+vec2(1.0,0.0)),f.x),mix(terrainHash(i+vec2(0.0,1.0)),terrainHash(i+vec2(1.0,1.0)),f.x),f.y);}'
+    ).replace(
+      '#include <color_fragment>',
+      '#include <color_fragment>\nvec2 terrainMeters=vec2(vTerrainGeo.y*111320.0*cos(radians(vTerrainGeo.x)),vTerrainGeo.x*110540.0);\nfloat terrainDetailFade=terrainDetail*(1.0-smoothstep(2500.0,18000.0,vTerrainViewDistance));\nfloat terrainPatch=0.5;\nif(terrainDetailFade>0.001){terrainPatch=terrainNoise(terrainMeters*0.00042);if(terrainDetail>0.75)terrainPatch=terrainPatch*0.52+terrainNoise(terrainMeters*0.0031)*0.32+terrainNoise(terrainMeters*0.013)*0.16;else terrainPatch=terrainPatch*0.68+terrainNoise(terrainMeters*0.0031)*0.32;}\nfloat terrainRock=smoothstep(0.30,0.86,vTerrainFactors.x)*(1.0-smoothstep(4700.0,6200.0,vTerrainElevation));\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.24,0.25,0.23),terrainRock*0.42*terrainDetailFade);\ndiffuseColor.rgb*=1.0+(terrainPatch-0.5)*0.32*terrainDetailFade;\ndiffuseColor.rgb*=1.0-vTerrainFactors.y*0.25*terrainDetailFade;'
+    ).replace(
+      '#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+((1.0-terrainPatch)*0.09+terrainRock*0.04)*terrainDetailFade,0.68,1.0);'
+    );
+  };
+  material.customProgramCacheKey = () => 'skybound-terrain-pbr-detail-v1';
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.name = `Terrarium DEM ${tile.z}/${tile.x}/${tile.y}`;
   mesh.receiveShadow = true;
   mesh.frustumCulled = true;

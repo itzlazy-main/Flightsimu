@@ -228,6 +228,13 @@ jobs:
             console.log('FIXTURE RENDER SCREENSHOTS (NOT LIVE-DATA EVIDENCE):', JSON.stringify(fixtureScreenshots));
             const livePage = await browser.newPage({viewport:{width:1365,height:768}});
             const liveProviderRequestFailures = [];
+            const liveBrowserErrors = [];
+            livePage.on('pageerror', error => liveBrowserErrors.push(error.message));
+            livePage.on('console', message => {
+              if (message.type() === 'error' && /shader|webgl|glsl/i.test(message.text())) {
+                liveBrowserErrors.push(message.text());
+              }
+            });
             livePage.on('requestfailed', request => liveProviderRequestFailures.push({
               url:request.url(),
               error:request.failure()?.errorText||'request failed'
@@ -303,6 +310,8 @@ jobs:
                 document.querySelector('#start').click();
               });
               await livePage.waitForTimeout(1000);
+              await captureLive('VOCI-terrain-before', ['VOCI', 10.151047, 76.400838, 650, 4, 90, 0]);
+              await captureLive('VOCI-terrain-after', ['VOCI', 10.151047, 76.400838, 650, 4, 90, 1]);
               await captureLive('VOCI-overhead', ['VOCI', 10.151047, 76.400838, 650, 4]);
               await captureLive('VOCI-runway', ['VOCI', 10.151047, 76.400838, 3, 3, 90]);
               await captureLive('Kochi-coast', ['VOCI', 10.02, 76.18, 1200, 4]);
@@ -320,11 +329,19 @@ jobs:
               diagnostic:liveDiagnostics,
               initialPageProviderRequestFailures:providerRequestFailures,
               providerRequestFailures:liveProviderRequestFailures,
+              browserErrors:liveBrowserErrors,
               screenshots:liveScreenshots,
               screenshotResults:liveScreenshotResults,
+              graphicsComparison:{
+                before:'VOCI-terrain-before',
+                after:'VOCI-terrain-after',
+                camera:{lat:10.151047,lon:76.400838,altitudeM:650,view:'Orbit',headingDeg:90},
+                terrainShaderDetail:{before:0,after:1}
+              },
               screenshotsRequireDecodedLiveDem:true
             }, null, 2));
             console.log('LIVE TERRAIN SCREENSHOTS:', JSON.stringify(liveScreenshots));
+            if (liveBrowserErrors.length) throw new Error('Live renderer/browser errors: ' + JSON.stringify(liveBrowserErrors));
             await livePage.close();
             await page.reload({waitUntil:'domcontentloaded'});
             await page.waitForTimeout(3500);
