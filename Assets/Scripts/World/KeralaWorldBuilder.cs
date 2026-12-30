@@ -51,7 +51,7 @@ namespace Skybound.World
                 {
                     float distance = Vector2.Distance(new Vector2(wx, wz), new Vector2(airportCenters[airport].x, airportCenters[airport].z));
                     float flatten = 1f - Mathf.SmoothStep(1800f, 5200f, distance);
-                    height = Mathf.Lerp(height, 2f, flatten);
+                    height = Mathf.Lerp(height, 0.05f, flatten);
                 }
                 int index = z * (xSegments + 1) + x;
                 vertices[index] = new Vector3(wx, height, wz);
