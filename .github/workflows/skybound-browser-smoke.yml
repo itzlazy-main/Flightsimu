@@ -93,6 +93,12 @@ jobs:
             if (fighterChecks.engineCount !== 1 || !(fighterChecks.afterburnerIncrease > 0) || fighterChecks.reason) throw new Error('F-16 engine/afterburner physics failed: ' + JSON.stringify(fighterChecks));
             if (Math.abs(fighterChecks.bank) < .03 || Math.abs(fighterChecks.pitch) < .02) throw new Error('F-16 rate-command controls did not respond: ' + JSON.stringify(fighterChecks));
             console.log('PASS: five aircraft exterior/interior models, F-16 rate controls and afterburner physics');
+            const fleetChecks = await page.evaluate(() => window.__OPEN_GAME_TEST__.fleetChecks());
+            console.log('FLEET TAKEOFF CHECKS:', JSON.stringify(fleetChecks));
+            if (fleetChecks.length !== 5 || fleetChecks.some(v => !v.airborne || v.height < 10 || v.stall || v.reason)) {
+              throw new Error('One or more aircraft failed stable takeoff: ' + JSON.stringify(fleetChecks));
+            }
+            console.log('PASS: all five aircraft completed takeoff without stall or crash');
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
           JS
