@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Skybound.Flight
 {
-    /// <summary>Three-point spring/damper gear with tyre friction at contact patches.</summary>
+    /// <summary>Three-point spring/damper gear with tyre friction limited by contact load.</summary>
     public sealed class LandingGear : MonoBehaviour
     {
         public Rigidbody aircraftBody;
@@ -26,6 +26,7 @@ namespace Skybound.Flight
         private readonly float[] compression = new float[3];
 
         private void Reset() { aircraftBody = GetComponent<Rigidbody>(); }
+
         private void FixedUpdate()
         {
             if (aircraftBody == null) aircraftBody = GetComponent<Rigidbody>();
@@ -39,27 +40,33 @@ namespace Skybound.Flight
             Vector3 down = -transform.up;
             float rayLength = strutTravel + 0.32f;
             if (!Physics.Raycast(anchor, down, out RaycastHit hit, rayLength, groundMask, QueryTriggerInteraction.Ignore))
-            { compression[index] = 0f; return; }
+            {
+                compression[index] = 0f;
+                return;
+            }
 
             float deflection = Mathf.Clamp(rayLength - hit.distance, 0f, strutTravel);
             Vector3 pointVelocity = aircraftBody.GetPointVelocity(hit.point);
             float compressionRate = (deflection - compression[index]) / Time.fixedDeltaTime;
             compression[index] = deflection;
-            float normal = Mathf.Max(0f, springRate * deflection + damperRate * compressionRate);
-            aircraftBody.AddForceAtPosition(hit.normal * normal, hit.point, ForceMode.Force);
+            float normalLoad = Mathf.Max(0f, springRate * deflection + damperRate * compressionRate);
+            aircraftBody.AddForceAtPosition(hit.normal * normalLoad, hit.point, ForceMode.Force);
 
             Vector3 forward = Vector3.ProjectOnPlane(transform.forward, hit.normal).normalized;
             Vector3 right = Vector3.Cross(hit.normal, forward).normalized;
             float longitudinal = Vector3.Dot(pointVelocity, forward);
             float lateral = Vector3.Dot(pointVelocity, right);
-            float normalLoad = normal;
-            float brake = brakes ? brakeForcePerWheel : 0f;
-            float longitudinalForce = -Mathf.Sign(longitudinal) *
-                Mathf.Min(normalLoad * (rollingResistance + (brakes ? 0.85f : 0f)), Mathf.Abs(longitudinal) * aircraftBody.mass / Time.fixedDeltaTime);
+
+            float longitudinalForce = -longitudinal * aircraftBody.mass / Time.fixedDeltaTime;
+            if (Mathf.Abs(longitudinal) > 0.1f)
+                longitudinalForce -= Mathf.Sign(longitudinal) * normalLoad * rollingResistance;
+            if (brakes && Mathf.Abs(longitudinal) > 0.1f)
+                longitudinalForce -= Mathf.Sign(longitudinal) * Mathf.Min(brakeForcePerWheel, normalLoad * tyreGrip);
+            longitudinalForce = Mathf.Clamp(longitudinalForce, -normalLoad * tyreGrip, normalLoad * tyreGrip);
+
             float lateralForce = -lateral * aircraftBody.mass / Time.fixedDeltaTime;
             lateralForce = Mathf.Clamp(lateralForce, -normalLoad * tyreGrip, normalLoad * tyreGrip);
-            aircraftBody.AddForceAtPosition(forward * (longitudinalForce - Mathf.Sign(longitudinal) * brake) +
-                right * lateralForce, hit.point, ForceMode.Force);
+            aircraftBody.AddForceAtPosition(forward * longitudinalForce + right * lateralForce, hit.point, ForceMode.Force);
         }
     }
 }
