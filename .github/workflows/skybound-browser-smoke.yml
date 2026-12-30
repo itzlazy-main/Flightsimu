@@ -88,7 +88,11 @@ jobs:
             await page.locator('#ab').click();
             const fighterInput = await page.evaluate(() => window.__OPEN_GAME_TEST__.snapshot().controls);
             if (!fighterInput.ab) throw new Error('F-16 afterburner did not engage');
-            console.log('PASS: five aircraft exterior/interior models and F-16 afterburner control');
+            const fighterChecks = await page.evaluate(() => window.__OPEN_GAME_TEST__.fighterChecks());
+            console.log('F-16 FLIGHT CHECKS:', JSON.stringify(fighterChecks));
+            if (fighterChecks.engineCount !== 1 || !(fighterChecks.afterburnerIncrease > 0) || fighterChecks.reason) throw new Error('F-16 engine/afterburner physics failed: ' + JSON.stringify(fighterChecks));
+            if (Math.abs(fighterChecks.bank) < .03 || Math.abs(fighterChecks.pitch) < .02) throw new Error('F-16 rate-command controls did not respond: ' + JSON.stringify(fighterChecks));
+            console.log('PASS: five aircraft exterior/interior models, F-16 rate controls and afterburner physics');
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
           JS
