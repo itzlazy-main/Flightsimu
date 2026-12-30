@@ -4798,13 +4798,13 @@ const lightsGeo=new T.BufferGeometry();lightsGeo.setAttribute('position',new T.F
 
 // SKYBOUND_LOCAL_GROUND_FLEET
 // Local, procedural Three.js ground-service vehicles: no external requests or extra downloads.
-const serviceApron=box(airport,0x737d83,-610,.075,-2740,112,.13,590);
+const serviceApron=box(airport,0x737d83,-610,.075,-2850,112,.13,920);
 for(let side of [-1,1]){
  const x=-610+side*43;
- box(airport,0xf2e6b5,x,.16,-2740,.34,.025,560);
+ box(airport,0xf2e6b5,x,.16,-2850,.34,.025,900);
 }
 for(let i=0;i<7;i++){
- const z=-2490-i*82;
+ const z=-2490-i*120;
  box(airport,0xf5c94a,-610,.17,z,22,.025,.28);
  box(airport,0xf5c94a,-610,.17,z+12,22,.025,.28);
 }
