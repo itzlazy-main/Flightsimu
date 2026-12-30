@@ -4619,8 +4619,9 @@ async function loadRealAircraftModels(){
       })}
      }
     });
-    // Keep the dedicated cockpit controls; replace the blocky exterior with the real GLB.
-    root.children.forEach(child=>{if(child!==root.userData.cabin&&child!==root.userData.gearGroup)child.visible=false});
+    // The imported GLB is the complete aircraft. Hide every procedural child,
+    // including the placeholder cockpit and gear, so the two models never overlap.
+    root.children.forEach(child=>{child.visible=false});
     root.add(model);
     // Twin-engine glow: soft blue-white core with a warm exhaust halo, driven by throttle.
     const engineGlows=[];
