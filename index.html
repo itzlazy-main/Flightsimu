@@ -4795,6 +4795,57 @@ for(let i=0;i<15;i++)building(-740,-200-i*208,75,9+rand()*12,70,0x929da5);
 const towerX=-369,towerZ=-1950;cylinder(airport,0xbccbd4,towerX,35,towerZ,8,70,10,.76);cylinder(airport,dark,towerX,71,towerZ,7,9,10,2.3);cylinder(airport,0x3d7289,towerX,80,towerZ,15,11,10,1.17);cylinder(airport,white,towerX,86,towerZ,19,2,10);cylinder(airport,silver,towerX,93,towerZ,.67,14);point(towerX,101,towerZ,0xff2b23);obstacles.push([towerX,towerZ,16,16,100]);
 for(let z=-100;z>-3700;z-=180){bb(0x575f61,-807,.15,z,14,.15,181);bb(0xe9da95,-807,.25,z,.44,.1,68)}
 const lightsGeo=new T.BufferGeometry();lightsGeo.setAttribute('position',new T.Float32BufferAttribute(lightPts,3));lightsGeo.setAttribute('color',new T.Float32BufferAttribute(lightCol,3));const points=new T.Points(lightsGeo,new T.PointsMaterial({size:3.1,sizeAttenuation:false,vertexColors:true,transparent:true,depthWrite:false}));airport.add(points);bake();
+
+// SKYBOUND_CC0_GROUND_FLEET
+// Lightweight CC0 airport service vehicles, streamed as individual GLBs from 3DAssets.dev.
+// The separate service apron keeps props clear of the runway, taxiway and aircraft parking stands.
+const serviceApron=box(airport,0x737d83,-610,.075,-2740,112,.13,590);
+serviceApron.material=mat(0x737d83);
+for(let side of [-1,1]){
+ const x=-610+side*43;
+ box(airport,0xf2e6b5,x,.16,-2740,.34,.025,560);
+}
+for(let i=0;i<7;i++){
+ const z=-2490-i*82;
+ box(airport,0xf5c94a,-610,.17,z,22,.025,.28);
+ box(airport,0xf5c94a,-610,.17,z+12,22,.025,.28);
+}
+const airportGroundFleet=[
+ {name:'Baggage tug',url:'https://cdn.3dassets.dev/assets/26062/v1/model.glb',x:-610,z:-2490,rotation:0},
+ {name:'Pushback tug',url:'https://cdn.3dassets.dev/assets/26063/v1/model.glb',x:-610,z:-2572,rotation:Math.PI},
+ {name:'Belt loader',url:'https://cdn.3dassets.dev/assets/26064/v1/model.glb',x:-610,z:-2654,rotation:0},
+ {name:'Catering truck',url:'https://cdn.3dassets.dev/assets/26066/v1/model.glb',x:-610,z:-2736,rotation:Math.PI},
+ {name:'Fuel bowser',url:'https://cdn.3dassets.dev/assets/26069/v1/model.glb',x:-610,z:-2818,rotation:0},
+ {name:'Passenger stairs',url:'https://cdn.3dassets.dev/assets/26071/v1/model.glb',x:-610,z:-2900,rotation:Math.PI},
+ {name:'Ground power unit',url:'https://cdn.3dassets.dev/assets/26070/v1/model.glb',x:-610,z:-2982,rotation:0}
+];
+async function loadAirportGroundFleet(){
+ try{
+  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+  const loader=new GLTFLoader();
+  await Promise.all(airportGroundFleet.map(item=>new Promise(resolve=>{
+   loader.load(item.url,gltf=>{
+    const model=gltf.scene;
+    model.name='SKYBOUND '+item.name;
+    model.position.set(item.x,.18,item.z);
+    model.rotation.y=item.rotation;
+    model.traverse(node=>{
+     if(node.isMesh){
+      node.castShadow=true;
+      node.receiveShadow=true;
+      if(node.material){node.material.side=T.FrontSide}
+     }
+    });
+    airport.add(model);
+    resolve();
+   },undefined,error=>{
+    console.warn('SKYBOUND airport asset unavailable:',item.name,error);
+    resolve();
+   });
+  })));
+ }catch(error){console.warn('SKYBOUND airport GLB loader unavailable; service apron remains usable.',error)}
+}
+loadAirportGroundFleet();
 const shadow=flat(scene,new T.MeshBasicMaterial({map:glowTex,color:0x000714,opacity:.78,transparent:true,depthWrite:false}),0,.17,0,31,41);shadow.rotation.x=-PI/2;
 const headlight=new T.SpotLight(0xfff6d5,0,320,.24,.6,1.4);scene.add(headlight,headlight.target);
 function environment(){const tm=selected[3],we=selected[2],night=tm===3,over=we===2;let a=[0xfbaf82,0xc8e4f7,0xffb07e,0x253959][tm],b=[0x496da3,0x0961aa,0x35356e,0x02081c][tm];if(over&&!night){a=0xbac8d3;b=0x586f87}skyU.hor.value.set(a);skyU.zen.value.set(b);skyU.sun.value.set(tm===1?-.65:.28,[.12,.66,.096,.52][tm],mode==='menu'?-.38:-.92).normalize();skyU.power.value=night?.1:over?.23:1;skyU.tint.value.set(tm===1?0xfff0db:0xffa056);scene.fog=new T.FogExp2(a,we===5?.00069:over?.000165:.000063);seaU.water.value.set(night?0x061525:tm===1?0x075e83:0x293f67);seaU.haze.value.set(a);sun.color.set([0xffc395,0xfff4dc,0xffac69,0x98bbff][tm]);sun.intensity=night?.36:over?.8:2.25;ambient.intensity=night?.45:tm===1?1.84:1.5;ambient.color.set(night?0x7495dc:0xd7ebff);ambient.groundColor.set(night?0x586589:0xadbed2);nightLights.visible=tm!==1||we===5;points.material.opacity=night?1:tm!==1||we===5?.85:.34;points.material.size=night?4:2.4;
