@@ -4807,81 +4807,151 @@ function crashEffect(){
 }
 function end(reason){if(s.dead)return;s.dead=reason;crashEffect();if(!diagnosing){noiseEvent(.7,.32,210);results()}}
 const down=k=>keys[k]?1:0;
-function step(dt){let a=s;if(a.dead)return;a.t+=dt;
-const shapeAxis=value=>{let x=cl(value,-1,1),m=Math.abs(x);if(m<.075)return 0;let n=(m-.075)/.925;return Math.sign(x)*(.58*n*n+.42*n)};
-let pitchIn=shapeAxis(input.y+down('KeyS')-down('KeyW')),rollIn=shapeAxis(input.x+down('KeyD')-down('KeyA')),rud=shapeAxis(input.r+down('KeyE')-down('KeyQ')),brake=input.b||keys.KeyB,reversing=input.rev||keys.KeyR;
-if(keys.ShiftLeft||keys.ShiftRight)a.thr=cl(a.thr+dt*.33);if(keys.ControlLeft||keys.ControlRight)a.thr=cl(a.thr-dt*.33);
-if(a.ap&&(Math.abs(pitchIn)>.24||Math.abs(rollIn)>.24||a.stall||a.ground||a.y<28)){a.ap=false;note('AP disconnected');tone(520,.24);if(!diagnosing)drawer()}
-let turbulence=a.wx===4?1:a.wx===3?.19:0,t=a.t,gust=turbulence*(Math.sin(1.8*t)+.68*Math.sin(4.27*t)+.45*Math.sin(7.43*t));a.gust=gust;a.wt=a.wind+turbulence*2.4*Math.sin(t*1.37);let upwind=gust*1.35*cl(a.y/15);
-axes(a);air.set(a.vx-a.wt,a.vy-upwind,a.vz-a.head);let v=air.length(),rho=Math.exp(-a.y/9400),q=.5*1.225*rho*v*v*122.6/63000*a.liftScale,forward=air.dot(F),alpha=Math.atan2(-air.dot(U),Math.max(6,forward)),beta=Math.asin(cl(air.dot(R)/Math.max(8,v),-1,1));a.aoa=alpha;a.ias=v*Math.sqrt(rho)*K;a.gs=Math.hypot(a.vx,a.vz);a.vs=a.vy*FT*60;
-// Automatic flap schedule: takeoff setting, staged approach extension, and go-around retraction.
-const aglFt=Math.max(0,(a.y-3.31)*FT),descending=a.vy<-.35,climbing=a.vy>.8;
-let autoFlap=0;
-if(a.ground)autoFlap=a.ias<a.profile.rotate*1.45?1:0;
-else if(climbing&&a.thr>.72&&aglFt>300)autoFlap=0;
-else if(descending&&aglFt<1000)autoFlap=aglFt<450?3:aglFt<700?2:1;
-const flapLimit=a.profile.fighter?[Infinity,205,0,0]:[Infinity,235,207,180];
-while(autoFlap>0&&a.ias>flapLimit[autoFlap])autoFlap--;
-a.fCmd=autoFlap;
-a.gear=approach(a.gear,a.gCmd?1:0,dt/5);a.flap=approach(a.flap,flapDefs[a.fCmd],dt*.12);a.sp=approach(a.sp,a.spCmd*.5,dt*1.25);a.brake=approach(a.brake,brake&&a.ground?1:0,dt*2.7);let reverse=!!(reversing&&a.ground&&a.gear>.99&&a.gs>2);if(reverse)a.thr=0;a.rev=approach(a.rev,reverse?1:0,dt*1.6);
-let thrust=0;const burner=a.profile.fighter&&(input.ab||keys.Space)&&!a.ground;for(let j=0;j<2;j++){let target=j>=a.profile.engineCount||j===0&&a.fault?0:.21+.79*(reverse?.86:a.thr);a.eng[j]+=(target-a.eng[j])*(1-Math.exp(-dt*(target>a.eng[j]?.76:1.05)));a.power[j]=Math.max(0,a.eng[j]**2-.04)*1.042;thrust+=a.power[j]*1.917*a.thrustScale*Math.pow(rho,.72)*(1-a.rev*1.47)*(burner?1.58:1)}
-let critical=a.stallAoA+.025*a.flap,excess=Math.max(0,Math.abs(alpha)-critical),stall=cl(excess*5),groundEffect=cl(1-(a.y-3.3)/17);a.stall=!a.ground&&v>12&&(alpha>critical||alpha<-.235);let coeff=(.28+5.25*cl(alpha,-.25,critical)+.78*a.flap)*(1-.77*stall)*(1-.67*a.sp)*(1+.055*groundEffect);let drag=(.024+.043*coeff*coeff*(1-.42*groundEffect)+.017*a.gear+.064*a.flap+.11*a.sp+.38*stall+.25*beta*beta)*a.profile.drag;
-let trim=(9.81/Math.max(.85,q*Math.max(.48,Math.cos(a.bank)))-.28-.78*a.flap)/5.25+a.trim,autoPitch=a.ap&&a.alt;
-let authority=cl(v/65,.13,1),turnCmd,pitchCmd;
-if(a.ground){
-  turnCmd=-a.bank*4.8*a.profile.roll;
-  const rotateGate=a.profile.rotate*.514*.82;
-  pitchCmd=a.gs<rotateGate?-a.pitch*2.4:pitchIn*.196*cl((a.ias-a.profile.rotate*.86)/(a.profile.rotate*.18))-(pitchIn<=.01?a.pitch*1.35:0);
-  if(a.td)pitchCmd-=.037;
-}else{
-  // Rebuilt flight-control law: the stick commands a bounded bank attitude
-  // and a damped pitch rate. Neutral roll always returns gently to wings-level;
-  // neutral pitch arrests rotation instead of continuing to pitch away.
-  const maxBank=a.profile.bank*(a.profile.fighter?1.35:1);
-  const maxRollRate=a.profile.fighter?.68:.46*cl(a.profile.roll,.8,1.25);
-  const targetBank=rollIn*maxBank;
-  turnCmd=cl((targetBank-a.bank)*2.05-a.br*1.35,-maxRollRate,maxRollRate);
-  const maxPitchRate=a.profile.fighter?.58:.34*cl(a.profile.pitch/.16,.8,1.35);
-  pitchCmd=cl(pitchIn*maxPitchRate-a.pr*.82,-.34,.34);
-  const flightPath=Math.atan2(a.vy,Math.max(25,Math.hypot(a.vx,a.vz)));
-  if(a.ap&&a.hdg){
-    const diff=wrap((a.tgtH-90)*D-a.psi);
-    const apBank=cl(diff*.52,-.30,.30);
-    turnCmd=cl((apBank-a.bank)*2.0-a.br*1.25,-.34,.34);
+// SKYBOUND Flight Dynamics v2 — replaces the previous simplified flight solver.
+function step(dt){
+ const a=s;if(!a||a.dead)return;a.t+=dt;
+ const axis=v=>{v=cl(v,-1,1);const m=Math.abs(v);return m<.055?0:Math.sign(v)*Math.pow((m-.055)/.945,1.22)};
+ let pitchIn=axis(input.y+down('KeyS')-down('KeyW')),rollIn=axis(input.x+down('KeyD')-down('KeyA')),rud=axis(input.r+down('KeyE')-down('KeyQ'));
+ const brake=input.b||keys.KeyB,reversing=input.rev||keys.KeyR;
+ if(keys.ShiftLeft||keys.ShiftRight)a.thr=cl(a.thr+dt*.30);if(keys.ControlLeft||keys.ControlRight)a.thr=cl(a.thr-dt*.30);
+ if(a.ap&&(Math.abs(pitchIn)>.24||Math.abs(rollIn)>.24||a.stall||a.ground||a.y<28)){a.ap=false;note('AP disconnected');tone(520,.24);if(!diagnosing)drawer()}
+ const turbulence=a.wx===4?1:a.wx===3?.19:0,t=a.t;
+ const gust=turbulence*(Math.sin(1.8*t)+.68*Math.sin(4.27*t)+.45*Math.sin(7.43*t));
+ a.gust=gust;a.wt=a.wind+turbulence*2.4*Math.sin(t*1.37);
+ const upwind=gust*1.15*cl(a.y/15,0,1);
+ axes(a);
+ air.set(a.vx-a.wt,a.vy-upwind,a.vz-a.head);
+ const v=Math.max(0.1,air.length()),rho=Math.exp(-Math.max(0,a.y)/9400);
+ const forward=air.dot(F),verticalAir=-air.dot(U),sideAir=air.dot(R);
+ const alpha=Math.atan2(verticalAir,Math.max(5,forward));
+ const beta=Math.asin(cl(sideAir/Math.max(8,v),-.95,.95));
+ a.aoa=alpha;a.ias=v*Math.sqrt(rho)*K;a.gs=Math.hypot(a.vx,a.vz);a.vs=a.vy*FT*60;
+ const qbar=.5*1.225*rho*v*v,areaMass=122.6/63000*a.liftScale;
+ const q=qbar*areaMass;
+ // Configuration and actuator dynamics.
+ const aglFt=Math.max(0,(a.y-3.31)*FT),descending=a.vy<-.35,climbing=a.vy>.8;
+ let autoFlap=0;
+ if(a.ground)autoFlap=a.ias<a.profile.rotate*1.45?1:0;
+ else if(climbing&&a.thr>.72&&aglFt>300)autoFlap=0;
+ else if(descending&&aglFt<1000)autoFlap=aglFt<450?3:aglFt<700?2:1;
+ const flapLimit=a.profile.fighter?[Infinity,205,0,0]:[Infinity,235,207,180];
+ while(autoFlap>0&&a.ias>flapLimit[autoFlap])autoFlap--;
+ a.fCmd=autoFlap;
+ a.gear=approach(a.gear,a.gCmd?1:0,dt/5);
+ a.flap=approach(a.flap,flapDefs[a.fCmd],dt*.16);
+ a.sp=approach(a.sp,a.spCmd*.5,dt*1.15);
+ a.brake=approach(a.brake,brake&&a.ground?1:0,dt*3.2);
+ const reverse=!!(reversing&&a.ground&&a.gear>.99&&a.gs>2);
+ if(reverse)a.thr=0;
+ a.rev=approach(a.rev,reverse?1:0,dt*1.8);
+ // Engine spool, thrust lapse, asymmetric thrust and afterburner.
+ let thrust=0;const burner=!!(a.profile.fighter&&(input.ab||keys.Space)&&!a.ground);
+ for(let j=0;j<2;j++){
+  const target=j>=a.profile.engineCount||j===0&&a.fault?0:.21+.79*(reverse?.86:a.thr);
+  a.eng[j]+=(target-a.eng[j])*(1-Math.exp(-dt*(target>a.eng[j]?.62:1.25)));
+  a.power[j]=Math.max(0,a.eng[j]*a.eng[j]-.035)*1.04;
+  thrust+=a.power[j]*1.92*a.thrustScale*Math.pow(rho,.72)*(1-a.rev*1.42)*(burner?1.62:1);
+ }
+ // Aerodynamics: lift curve, nonlinear stall, induced/profile drag and ground effect.
+ const critical=a.stallAoA+.025*a.flap;
+ const stallBlend=cl((Math.abs(alpha)-critical+.035)/.20,0,1);
+ const groundEffect=a.y<45?cl(1-(a.y-3.3)/42,0,1):0;
+ const cleanCL=.27+5.35*alpha+.78*a.flap;
+ const postStallCL=cleanCL*(1-.78*stallBlend);
+ const clift=cl(postStallCL,-.72,1.62);
+ a.stall=!a.ground&&v>12&&alpha>critical;
+ const induced=.043*clift*clift;
+ const profileDrag=.023+.017*a.gear+.062*a.flap+.105*a.sp+.28*stallBlend;
+ const dragCoeff=(profileDrag+induced*(1-.36*groundEffect)+.20*beta*beta)*a.profile.drag;
+ const liftAccel=q*clift*(1+.13*groundEffect);
+ const dragAccel=q*dragCoeff;
+ // Flight-control surfaces produce angular acceleration; damping and stability
+ // are speed-dependent. This replaces the old attitude-command response law.
+ const authority=cl((v/68)**.72,.10,1.35);
+ const maxBank=a.profile.bank*(a.profile.fighter?1.38:1);
+ let apRoll=0,apPitch=0;
+ if(a.ap&&a.hdg){
+  const headingError=wrap((a.tgtH-90)*D-a.psi);
+  const desiredBank=cl(headingError*.62,-maxBank*.72,maxBank*.72);
+  apRoll=cl((desiredBank-a.bank)*1.65-a.br*1.05,-.42,.42);
+ }
+ if(a.ap&&a.alt){
+  const altitudeError=a.tgtA/FT-(a.y+9);
+  const desiredVS=cl(altitudeError*.105-a.vy*.82,-7.0,Math.min(a.profile.climb,Math.max(1.2,(a.ias-a.profile.rotate*.62)*.055)));
+  const desiredPitch=cl(Math.asin(cl(desiredVS/Math.max(38,v),-.22,.22))+.012*(desiredVS-a.vy)+a.trim,-.17,.30);
+  apPitch=cl((desiredPitch-a.pitch)*1.55-a.pr*1.15,-.28,.28);
+ }
+ const rollCommand=a.ap&&a.hdg?apRoll:rollIn*.92;
+ const pitchCommand=a.ap&&a.alt?apPitch:pitchIn*.82+a.trim*.24;
+ // Roll stability augmentation is gentle; sustained stick input still commands bank.
+ const rollAccel=(rollCommand*2.05-a.br*1.55-a.bank*.10)*authority;
+ const pitchAccel=(pitchCommand*1.85-a.pr*1.72-alpha*.24)*authority;
+ a.br=cl(a.br+rollAccel*dt,-.85,.85);
+ a.pr=cl(a.pr+pitchAccel*dt,-.72,.72);
+ a.pitch=cl(a.pitch+a.pr*dt,a.ground?-.035:-1.05,a.ground?.205:1.05);
+ a.bank=cl(a.bank+a.br*dt,-1.48,1.48);
+ // Coordinated-turn yaw rate, rudder authority, yaw damping and sideslip.
+ const turnRate=a.ground?0:9.81*Math.tan(a.bank)/Math.max(28,v);
+ const asym=a.profile.engineCount>1?(a.power[0]-a.power[1])*.20:0;
+ const yawTarget=cl(turnRate+rud*.20*a.profile.rudder-beta*1.55+asym,-.55,.55);
+ a.yr+=(yawTarget-a.yr)*Math.min(1,dt*(a.ground?5.5:2.9));
+ a.psi=wrap(a.psi+a.yr*dt);
+ a.ax=cl(a.br/.62,-1,1);a.ay=cl(a.pr/.42,-1,1);a.az=rud;
+ // Resolve aerodynamic forces in world axes and integrate translational motion.
+ liftDir.crossVectors(R,air).normalize();
+ acc.copy(F).multiplyScalar(thrust)
+  .addScaledVector(liftDir,liftAccel)
+  .addScaledVector(air,-dragAccel/Math.max(v,.5))
+  .addScaledVector(R,cl(-q*.52*beta,-5,5));
+ a.load=acc.y/9.81;acc.y-=9.81;
+ const contact=(a.offRunway?height(a.x,a.z):0)+3.31+1.96*Math.sin(a.pitch);
+ if(a.ground){
+  const sin=Math.sin(a.psi),cos=Math.cos(a.psi);
+  let speed=Math.max(0,a.vx*sin-a.vz*cos),side=a.vx*cos+a.vz*sin;
+  const rolling=.018*Math.max(1,9.81-acc.y*.1)+7.2*a.brake+(a.offRunway?5.5:0);
+  speed=Math.max(0,speed+(acc.x*sin-acc.z*cos-rolling)*dt);
+  side*=Math.exp(-dt*(a.brake>.01?5.5:3.2));
+  a.vx=speed*sin+side*cos;a.vz=-speed*cos+side*sin;a.vy=0;a.y=contact;
+  // Rotate only once the aircraft is above its type-specific rotation speed.
+  if(a.ias>a.profile.rotate*.90&&!a.profile.fighter&&pitchIn<-.08){} // input sign is handled by the sidestick mapping
+  if(a.ias>a.profile.rotate*.90&&liftAccel>9.81&&a.pitch>.025){
+   a.ground=false;a.airborne=true;a.td=null;a.vy=Math.max(.35,acc.y*.16);a.y+=.04;a.lowest=9999;a.report=false;
   }
-  if(autoPitch){
-    const diff=a.tgtA/FT-(a.y+9);
-    const targetVS=cl(diff*.13-a.vy*.72,-7.5,Math.min(a.profile.climb,Math.max(1.5,(a.ias-a.profile.rotate*.65)*.06)));
-    const targetPitch=cl(trim+Math.asin(cl(targetVS/Math.max(45,v),-.20,.20))+.005*(targetVS-a.vy),-.13,.25);
-    pitchCmd=cl((targetPitch-a.pitch)*1.8-a.pr*.85,-.25,.25);
+ }else{
+  a.vx+=acc.x*dt;a.vy+=acc.y*dt;a.vz+=acc.z*dt;
+  a.x+=a.vx*dt;a.y+=a.vy*dt;a.z+=a.vz*dt;
+  a.lowest=Math.min(a.lowest,a.y);
+  if(a.y>38&&a.vy>1&&a.thr>.82&&a.lowest<80&&a.sc>=3)a.missed=true;
+  if(a.missed&&a.y>161&&a.sc===9&&!a.goComplete){a.goComplete=true;note('Go-around complete · Positive climb',7)}
+  if(a.y<140&&a.y>14&&a.vy<0){
+   a.eval+=dt;a.speedError+=Math.abs(a.ias-(a.sc===11?157:140))*dt;
+   if(Math.abs(a.bank)<8*D&&a.vy>-5.25&&a.vy<-.7&&a.gear>.99)a.stable+=dt;
   }
-  // Progressive stall protection: unload the wing before the AoA limit is exceeded.
-  pitchCmd-=cl((alpha-critical+.008)*.82,0,.16);
-  if(a.profile.fighter){
-    const gLoad=1+Math.abs(a.br)*v/9.81;
-    if(gLoad>8)pitchCmd*=cl(1-(gLoad-8)*.28,.12,1);
+  if(a.y<=contact&&a.vy<=0){
+   if(a.gear<.995)return end('Gear-up terrain impact');
+   if(a.vy< -5.1||Math.abs(a.bank)>.184||a.pitch<-.09||a.pitch>.235)return end('Hard terrain impact');
+   a.ground=true;a.offRunway=!(Math.abs(a.x)<=30&&a.z<=0&&a.z>=-3600);a.ap=false;
+   a.vy=0;a.y=contact;a.compress=.39;
+   a.td={sink:-a.vy*FT*60,ias:a.ias,x:Math.abs(a.x),z:-a.z,heading:Math.abs(wrap(a.psi))/D,config:a.gear>.99,dist:0,time:t};
+   noiseEvent(.38,.25,180);note(a.offRunway?'Grass landing · Reduce power and brake':'Touchdown · Idle, spoilers and brakes',5);
   }
-  if(a.pitch>.48&&pitchCmd>0)pitchCmd=0;
-  if(a.pitch<-.70&&pitchCmd<0)pitchCmd=0;
-}
-a.pr+=((pitchCmd*authority-a.pr)*5.4+gust*.003)*dt;
-a.br+=((turnCmd*authority-a.br)*5.6+gust*.006)*dt;
-a.pitch=cl(a.pitch+a.pr*dt,a.ground?0:-1.22,a.ground?.196:1.22);
-a.bank=cl(a.bank+a.br*dt,-1.42,1.42);
-let asymmetric=a.profile.engineCount>1?(a.power[0]-a.power[1])*.15:0;
-let yaw=a.ground?rud*cl(a.gs*.088,0,cl(4.55/Math.max(a.gs,1),.052,.5))+asymmetric*.15:9.81*Math.tan(a.bank)/Math.max(35,v)+rud*.055*a.profile.rudder+beta*1.8+asymmetric;yaw=cl(yaw,-.30,.30);
-a.yr+=(yaw-a.yr)*dt*5.2;
-a.psi=wrap(a.psi+a.yr*dt);a.ax=cl(a.br/.54+turnCmd*.48,-1,1);a.ay=cl(a.pr/.21+pitchCmd,-1,1);a.az=rud;
-let sin=Math.sin(a.psi),cos=Math.cos(a.psi);liftDir.crossVectors(R,air).normalize();acc.copy(F).multiplyScalar(thrust).addScaledVector(liftDir,q*coeff).addScaledVector(air,-q*drag/Math.max(v,.5)).addScaledVector(R,cl(-q*.66*beta,-6,6));a.load=acc.y/9.81;acc.y-=9.81;
-let contact=a.offRunway?height(a.x,a.z)+3.31+1.96*Math.sin(a.pitch):3.31+1.96*Math.sin(a.pitch);if(a.ground){let speed=Math.max(0,a.vx*sin-a.vz*cos),side=a.vx*cos+a.vz*sin,rollRes=.018*Math.max(1,9.81-acc.y*.1)+7.2*a.brake+(a.offRunway?5.5:0);speed=Math.max(0,speed+(acc.x*sin-acc.z*cos-rollRes)*dt);side*=Math.exp(-dt*(a.brake>.01?5.5:3.2));a.vx=speed*sin+side*cos;a.vz=-speed*cos+side*sin;a.vy=0;a.y=contact;if(acc.y>.14&&a.ias>a.profile.rotate){a.ground=false;a.airborne=true;a.td=null;a.vy=Math.max(.24,acc.y*.18);a.y+=.02;a.lowest=9999;a.report=false}}
-else{a.vx+=acc.x*dt;a.vy+=acc.y*dt;a.vz+=acc.z*dt;a.y+=a.vy*dt;a.lowest=Math.min(a.lowest,a.y);if(a.y>38&&a.vy>1&&a.thr>.82&&a.lowest<80&&a.sc>=3)a.missed=true;if(a.missed&&a.y>161&&a.sc===9&&!a.goComplete){a.goComplete=true;note('Go-around complete · Positive climb',7)}
-if(a.y<140&&a.y>14&&a.vy<0){a.eval+=dt;a.speedError+=Math.abs(a.ias-(a.sc===11?157:140))*dt;if(Math.abs(a.bank)<8*D&&a.vy>-5.25&&a.vy<-.7&&a.gear>.99)a.stable+=dt}
-if(a.y<=contact&&a.vy<=0&&Math.abs(a.x)<=30&&a.z<=0&&a.z>=-3600){if(a.gear<.995)return end('Gear-up landing');if(a.vy< -5.1||Math.abs(a.bank)>.184||a.pitch<-.09||a.pitch>.235)return end('Excessive landing loads');a.td={sink:-a.vy*FT*60,ias:a.ias,x:Math.abs(a.x),z:-a.z,heading:Math.abs(wrap(a.psi))/D,config:a.flap>=(a.sc===11?.35:.68)&&a.gear>.99,dist:0,time:t};a.ground=true;a.offRunway=false;a.ap=false;a.vy=0;a.y=contact;a.compress=.39;noiseEvent(.48,.33,230);note('Touchdown · Idle, spoilers, reverse and brakes',5)}}
-a.compress=approach(a.compress,a.ground?.18:0,dt*.65);a.x+=a.vx*dt;a.z+=a.vz*dt;if(a.ground&&a.offRunway)a.y=height(a.x,a.z)+3.31+1.96*Math.sin(a.pitch);if(a.ground)a.spin-=a.gs*dt;a.rotation+=dt*35*(a.eng[1]+.13);
-if(a.ground&&a.td&&!a.report){a.td.dist+=a.gs*dt;if(!a.offRunway&&(Math.abs(a.x)>32||a.z< -3600)&&a.gs>16)return end('Runway excursion');if(a.gs<1.1){a.report=true;if(!diagnosing){if(a.offRunway)note('Grass landing · Aircraft stopped off runway',5);results()}}}
-if(a.ground&&!a.offRunway&&(a.z>20||a.z< -3630||Math.abs(a.x)>39)&&a.gs>35)return end('Runway excursion');if(!a.ground&&a.y<2300){const terrainContact=height(a.x,a.z)+3.31+1.96*Math.sin(a.pitch);if(a.y<=terrainContact&&a.vy<=0){if(a.gear<.995)return end('Gear-up terrain impact');if(a.vy< -5.1||Math.abs(a.bank)>.184||a.pitch<-.09||a.pitch>.235)return end('Hard terrain impact');a.ground=true;a.offRunway=true;a.ap=false;a.vy=0;a.y=terrainContact;a.compress=.39;a.td={sink:-a.vy*FT*60,ias:a.ias,x:Math.abs(a.x),z:-a.z,heading:Math.abs(wrap(a.psi))/D,config:a.gear>.99,dist:0,time:t};noiseEvent(.38,.25,180);note('Grass landing · Reduce power and brake',5)}}if(a.y<108)for(const [x,z,w,l,h] of obstacles)if(Math.abs(a.x-x)<w+12&&Math.abs(a.z-z)<l+11&&a.y<h+2)return end('Airport collision');if(Math.hypot(a.x,a.z+1800)>22600)return end('Outside the regional flight area');
-a.warning=a.stall?'STALL · LOWER NOSE':a.profile.fighter&&a.ias>720?'FIGHTER OVERSPEED':a.profile.fighter&&a.load>8?'G LIMIT · EASE BACK':a.ias>350?'OVERSPEED':a.ias>180&&a.flap>.72||a.ias>207&&a.flap>.4||a.ias>235&&a.flap>.05?'FLAP OVERSPEED':a.ias>250&&a.gear>.15?'GEAR OVERSPEED':!a.ground&&a.vy<-.4&&a.y<130&&a.gear<.999?'GEAR NOT DOWN':!a.ground&&a.vy<-.4&&a.y<90&&a.flap<.32?'CHECK FLAPS':!a.ground&&a.y<155&&a.vy< -6?'SINK RATE':a.fault?'ENG 1 FAIL':a.sc===11?'FLAPS LIMITED':Math.hypot(a.x,a.z+1800)>20200?'REGION EDGE · TURN BACK':'';
-if(a.warning&&t>a.nextWarn){tone(a.stall?390:739,.2);a.nextWarn=t+(a.fault||a.sc===11?9:1.35)}
+ }
+ if(a.ground){a.x+=a.vx*dt;a.z+=a.vz*dt;if(a.offRunway)a.y=height(a.x,a.z)+3.31+1.96*Math.sin(a.pitch);a.spin-=a.gs*dt}
+ a.rotation+=dt*35*(a.eng[1]+.13);
+ if(a.ground&&a.td&&!a.report){
+  a.td.dist+=a.gs*dt;
+  if(!a.offRunway&&(Math.abs(a.x)>32||a.z< -3600)&&a.gs>16)return end('Runway excursion');
+  if(a.gs<1.1){a.report=true;if(!diagnosing){if(a.offRunway)note('Grass landing · Aircraft stopped off runway',5);results()}}
+ }
+ if(a.ground&&!a.offRunway&&(a.z>20||a.z< -3630||Math.abs(a.x)>39)&&a.gs>35)return end('Runway excursion');
+ if(!a.ground&&a.y<2300){
+  const terrain=height(a.x,a.z)+3.31+1.96*Math.sin(a.pitch);
+  if(a.y<=terrain&&a.vy<=0){if(a.gear<.995)return end('Gear-up terrain impact');if(a.vy< -5.1||Math.abs(a.bank)>.184||a.pitch<-.09||a.pitch>.235)return end('Hard terrain impact');a.ground=true;a.offRunway=true;a.ap=false;a.vy=0;a.y=terrain;a.compress=.39;a.td={sink:0,ias:a.ias,x:Math.abs(a.x),z:-a.z,heading:Math.abs(wrap(a.psi))/D,config:a.gear>.99,dist:0,time:t};noiseEvent(.38,.25,180);note('Grass landing · Reduce power and brake',5)}
+ }
+ if(a.y<108)for(const [x,z,w,l,h] of obstacles)if(Math.abs(a.x-x)<w+12&&Math.abs(a.z-z)<l+11&&a.y<h+2)return end('Airport collision');
+ if(Math.hypot(a.x,a.z+1800)>22600)return end('Outside the regional flight area');
+ a.warning=a.stall?'STALL · LOWER NOSE':a.profile.fighter&&a.ias>720?'FIGHTER OVERSPEED':a.profile.fighter&&a.load>8?'G LIMIT · EASE BACK':a.ias>350?'OVERSPEED':a.ias>180&&a.flap>.72||a.ias>207&&a.flap>.4||a.ias>235&&a.flap>.05?'FLAP OVERSPEED':a.ias>250&&a.gear>.15?'GEAR OVERSPEED':!a.ground&&a.vy<-.4&&a.y<130&&a.gear<.999?'GEAR NOT DOWN':!a.ground&&a.vy<-.4&&a.y<90&&a.flap<.32?'CHECK FLAPS':!a.ground&&a.y<155&&a.vy< -6?'SINK RATE':a.fault?'ENG 1 FAIL':a.sc===11?'FLAPS LIMITED':Math.hypot(a.x,a.z+1800)>20200?'REGION EDGE · TURN BACK':'';
+ if(a.warning&&t>a.nextWarn){tone(a.stall?390:739,.2);a.nextWarn=t+(a.fault||a.sc===11?9:1.35)}
 }
 function scoring(a){const t=a.td;if(!t)return null;let parts=[20*a.stable/Math.max(.1,a.eval),15*cl(1-(a.eval?a.speedError/a.eval:Math.abs(t.ias-140))/24),15*cl(1-t.x/22-t.heading/32),20*cl(1-Math.max(0,t.sink-100)/875),10*cl(1-Math.abs(t.z-300)/620),t.config?10:0,10*cl((3600-t.z-t.dist)/340)].map(rr);let total=parts.reduce((p,q)=>p+q,0);return {parts,total,rating:total>=95?'Exceptional':total>=85?'Excellent':total>=75?'Good':total>=60?'Satisfactory':'Needs improvement'}}
 // Web Audio synthesis
