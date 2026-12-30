@@ -55,8 +55,8 @@ jobs:
               throw new Error('Menu hero aircraft is being rendered with a second procedural airframe: ' + JSON.stringify(menuOverlap));
             }
             await page.locator('#pick0').click();
-            await page.locator('#opt2').click();
-            if (!(await page.locator('#pick0').innerText()).includes('Cessna 172')) throw new Error('Aircraft selection did not update');
+            await page.locator('#opt0').click();
+            if (!(await page.locator('#pick0').innerText()).includes('Airbus A320')) throw new Error('Aircraft selection did not update');
             await page.locator('#start').click();
             await page.waitForTimeout(1500);
             if (!(await page.locator('#hud').isVisible())) throw new Error('Flight HUD did not start');
