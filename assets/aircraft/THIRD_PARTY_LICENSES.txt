@@ -6,3 +6,23 @@ Source: https://github.com/amvlab/aircraft-models
 License: https://creativecommons.org/licenses/by/4.0/
 
 Models are used as supplied (logo-free variants); no modifications made.
+
+Cessna 172 model
+Original model: “Cessna 172” by e737.
+Source model page: https://sketchfab.com/3d-models/cessna-172-64cddaee5aff470682659a8c08525046
+Bundled optimized GLB: https://github.com/kantin/terra/tree/main/public/models
+License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+Upstream modifications: geometry/material optimization, 256 px WebP textures, meter-scale and orientation preparation by kantin/terra. SKYBOUND applies runtime orientation and fit-to-aircraft scaling.
+
+ATR 72-600 model
+Original model: “ATR 72 - 600” by Oyan3D.
+Source model page: https://sketchfab.com/3d-models/atr-72-600-1e1a7186f7444d288675262fcee44744
+Bundled optimized GLB: https://github.com/kantin/terra/tree/main/public/models
+License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+Upstream modifications: geometry/material optimization, textures removed and dominant colors retained in PBR materials, meter-scale and orientation preparation by kantin/terra. SKYBOUND applies runtime orientation and fit-to-aircraft scaling.
+
+F-16 Fighting Falcon model
+Creator: Zuujis (generated for the Zuujis CC0 aircraft pack).
+Source: https://github.com/zuujis-cc0/free-game-assets-aircraft
+License: CC0 1.0 Universal. No attribution required.
+SKYBOUND uses the supplied GLB and applies runtime fit-to-aircraft scaling.
