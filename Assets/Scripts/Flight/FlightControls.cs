@@ -57,7 +57,7 @@ namespace Skybound.Flight
         {
             if (!Application.isMobilePlatform) return;
             float w = Screen.width, h = Screen.height, size = Mathf.Clamp(w * 0.105f, 54f, 86f);
-            float gap = size * 0.12f, left = 18f, bottom = h - size * 2f - 22f;
+            float gap = size * 0.12f, left = 18f, bottom = h - size * 3f - gap * 2f - 22f;
             GUI.color = new Color(1f, 1f, 1f, 0.82f);
             touchRoll = (GUI.RepeatButton(new Rect(left + size + gap, bottom + size + gap, size, size), "ROLL +") ? 1f : 0f)
                       - (GUI.RepeatButton(new Rect(left, bottom + size + gap, size, size), "ROLL -") ? 1f : 0f);
@@ -72,7 +72,7 @@ namespace Skybound.Flight
             if (GUI.Button(new Rect(right + size + gap, h - size - 12f, size, size * 0.72f), "GEAR")) touchGear = true;
             if (GUI.Button(new Rect(right, h - size * 1.8f - 18f, size, size * 0.72f), "FLAPS")) touchFlaps = true;
             if (GUI.Button(new Rect(right + size + gap, h - size * 1.8f - 18f, size, size * 0.72f), "VIEW")) touchView = true;
-            if (GUI.Button(new Rect(right + (size + gap) * 2f, h - size - 12f, size, size * 0.72f), "RESET")) touchReset = true;
+            if (GUI.Button(new Rect(w * 0.5f - size * 0.5f, h - size - 12f, size, size * 0.72f), "RESET")) touchReset = true;
             GUI.color = Color.white;
         }
     }
