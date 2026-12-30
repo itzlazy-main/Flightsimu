@@ -4329,7 +4329,7 @@ const icons={plane:'M22 12 14 9 14 4Q12 -1 10 4L10 9 2 12 2 15 10 13 10 18 7 20 
 const icon=k=>`<svg viewBox="0 0 24 24"><path d="${icons[k]}"/></svg>`,put=(id,html)=>{if($(id)._html!==html){$(id).innerHTML=html;$(id)._html=html}},show=(id,v)=>$(id).hidden=!v,click=(id,fn)=>$(id).onclick=fn;
 let mode='menu',modal='',sound=true,quality=1,adaptive=true,scale=1,clock=0,view=0,restarts=0,W=0,H=0,ratio=1,selected=[0,0,1,1],s=null,brightness=.96,diagnosing=false;
 const scenarios=['Runway departure','Complete flight','Free flight','Landing practice','Smooth landing','Precision landing','Crosswind landing','Night approach','Turbulent approach','Go-around practice','Engine failure','Restricted flaps','Low visibility'],descriptions=['Line up on 09 with engines running.','Taxi from stand A1, depart, fly a circuit and return.','Begin in cruise southeast of the airport.','3° final, gear down and full flaps.','Minimize sink rate during the flare.','Aim for the runway aiming point, 300 m in.','Compensate for a 16 kt crosswind from the left.','Follow the runway and approach lights.','Manage gusts on short final.','Break off the approach below 250 ft and climb away.','Left engine out on final. Counter yaw with right rudder as needed.','Flaps limited to configuration 1. Fly a faster approach.','Find the lights in coastal haze.'];
-const aircraftProfiles=[{name:'Airbus A320',detail:'Twin-engine fly-by-wire airliner · glass cockpit',engineCount:2,model:'a320',speed:1,lift:1,thrust:1,cruisePower:.37,climb:7.5,stall:.268,bank:.48,pitch:.16,roll:1,rudder:1,drag:1,rotate:135},{name:'Boeing 737-800',detail:'Twin-engine airliner · conventional yoke cockpit',engineCount:2,model:'b738',speed:1.03,lift:1.02,thrust:1.08,cruisePower:.39,climb:7.2,stall:.258,bank:.46,pitch:.15,roll:.94,rudder:.96,drag:1.04,rotate:140},{name:'Cessna 172',detail:'Single-engine high-wing trainer · propeller cockpit',engineCount:1,model:'c172',speed:.48,lift:3.2,thrust:1.9,cruisePower:.48,climb:3.2,stall:.29,bank:.58,pitch:.21,roll:1.2,rudder:1.24,drag:.9,rotate:48},{name:'ATR 72-600',detail:'High-wing regional turboprop · twin propeller cockpit',engineCount:2,model:'atr72',speed:.76,lift:1.55,thrust:.78,cruisePower:.43,climb:5,stall:.28,bank:.43,pitch:.14,roll:.84,rudder:1.08,drag:1.12,rotate:105},{name:'F-16 Fighting Falcon',detail:'Single-engine supersonic fighter · rate-command controls and afterburner',engineCount:1,fighter:true,model:'f16',speed:1.62,lift:.48,thrust:1.72,cruisePower:.48,climb:15,stall:.22,bank:.72,pitch:.24,roll:1.42,rudder:1.35,drag:.82,rotate:175}];
+const aircraftProfiles=[{name:'Airbus A320',detail:'Twin-engine fly-by-wire airliner · glass cockpit',engineCount:2,model:'a320',speed:1,lift:1,thrust:1,cruisePower:.37,climb:7.5,stall:.268,bank:.48,pitch:.16,roll:1,rudder:1,drag:1,rotate:135},{name:'Boeing 737-800',detail:'Twin-engine airliner · conventional yoke cockpit',engineCount:2,model:'b738',speed:1.03,lift:1.02,thrust:1.08,cruisePower:.39,climb:7.2,stall:.258,bank:.46,pitch:.15,roll:.94,rudder:.96,drag:1.04,rotate:140},{name:'Cessna 172',detail:'Single-engine high-wing trainer · propeller cockpit',engineCount:1,model:'c172',speed:.48,lift:8.8,thrust:.58,cruisePower:.48,climb:3.2,stall:.29,bank:.58,pitch:.21,roll:1.2,rudder:1.24,drag:.9,rotate:48},{name:'ATR 72-600',detail:'High-wing regional turboprop · twin propeller cockpit',engineCount:2,model:'atr72',speed:.76,lift:1.55,thrust:.78,cruisePower:.43,climb:5,stall:.28,bank:.43,pitch:.14,roll:.84,rudder:1.08,drag:1.12,rotate:105},{name:'F-16 Fighting Falcon',detail:'Single-engine supersonic fighter · rate-command controls and afterburner',engineCount:1,fighter:true,model:'f16',speed:1.62,lift:.48,thrust:1.72,cruisePower:.48,climb:15,stall:.22,bank:.72,pitch:.24,roll:1.42,rudder:1.35,drag:.82,rotate:175}];
 const choices=[aircraftProfiles.map(p=>p.name),scenarios,['Clear','Partly cloudy','Overcast','Crosswind','Turbulence','Morning haze'],['Sunrise','Day','Sunset','Night']],views=['Captain','Instruments','Wide cockpit','Chase','Orbit','Left wing','Right wing','Tower'];
 function menuLabels(){let html='';['Aircraft','Scenario','Weather','Time of day'].forEach((q,i)=>html+=`<button class="pick" id="pick${i}">${icon(['plane','fly','cloud','sun'][i])}<span><small>${q}</small><b>${choices[i][selected[i]]}</b></span>${icon('right')}</button>`);put('choices',html);for(let i=0;i<4;i++)click('pick'+i,()=>pick(i));put('audio',icon(sound?'sound':'mute'));put('settings',icon('gear'));put('start',icon('fly')+'Start flight'+icon('arrow'))}
 const renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,alpha:false,powerPreference:'high-performance'}),scene=new T.Scene(),cam=new T.PerspectiveCamera(54,1,.09,74000),ctx=$('panel').getContext('2d');renderer.outputColorSpace=T.SRGBColorSpace;renderer.shadowMap.type=T.PCFShadowMap;
@@ -4424,7 +4424,66 @@ function makeAircraftVisual(profile,index){
  foil(rudderSurface,[[-.05,0,-.8,.04],[.05,0,-.8,.04],[.05,2.8,.9,.04],[-.05,2.8,.9,.04]],0x667a8b);
  aircraftVisuals[index]={...(aircraftVisuals[index]||{}),root,cabin,gearGroup,surfaces:{left:leftSurface,right:rightSurface,tail:tailSurface,rudder:rudderSurface}};
 }
+function addAircraftDetail(index){
+ const v=aircraftVisuals[index],root=v.root,glass=0x173e55,frame=0x526879,metal=0x9aaab8;
+ // Realistic airliner tail group, cabin windows, doors and nacelle details.
+ if(index===0||index===1||index===3){
+  const span=index===3?5.1:5.8,tailZ=index===3?11.7:12.8,tailY=index===3?1.55:1.25;
+  for(const side of [-1,1]){
+   let h=group(root);h.scale.x=side;
+   foil(h,[[.25,tailY,tailZ,.08],[span,tailY+.16,tailZ+2.2,.035],[span,tailY+.16,tailZ+3.05,.025],[.25,tailY,tailZ+1.5,.07]],index===3?0xc2ced8:0xd5dfe6);
+   // Small horizontal stabilizer trim tabs.
+   box(h,0x64798a,span*.72,tailY+.18,tailZ+2.75,.9,.055,.42);
+   if(index!==3){
+    for(let z=-9.4;z<=8.5;z+=1.28)ball(root,glass,side*1.18,.42,z,.055,.105,.22);
+    box(root,0x65798a,side*1.22,.03,5.8,.035,1.42,.78);
+    for(let z of [5.45,6.12])box(root,0xbed0dc,side*1.245,.03,z,.025,1.24,.035);
+   }else{
+    for(let z=-7.4;z<=7.3;z+=1.38)ball(root,glass,side*.91,.55,z,.05,.105,.2);
+   }
+   // Engine fan face and spinner detail for each under-wing nacelle.
+   if(index!==3){
+    let nac=group(root,side*5.6,-1.3,3.6);
+    cylinder(nac,0x1b2a36,0,0,-1.42,.91,.16,32).rotation.x=PI/2;
+    cylinder(nac,0xa9b8c5,0,0,-1.52,.18,.12,24).rotation.x=PI/2;
+    for(let k=0;k<12;k++){let a=k*PI/6;beam(nac,0x71899b,V(0,0,-1.6),V(Math.sin(a)*.72,Math.cos(a)*.72,-1.6),.035)}
+   }else{
+    let prop=v.props?.[side===-1?0:1];if(prop){ball(prop,0x9aaab8,0,0,0,.13,.13,.13)}
+   }
+  }
+  foil(root,[[-.08,1.1,12.3,.08],[0,7.2,15.4,.04],[.08,7.2,16.3,.03],[.08,1.1,15.7,.07]],index===3?0xc6d2dc:0x203b58);
+  // Fin cap and rudder seam.
+  beam(root,frame,V(0,1.8,13.3),V(0,6.9,15.9),.035);
+ }
+ if(index===2){
+  // C172 tailplane, fin, wing struts and separate cabin side windows.
+  foil(root,[[-.1,1.12,5.7,.1],[-4.1,1.12,7.7,.06],[-4.1,1.12,8.4,.04],[4.1,1.12,8.4,.04],[4.1,1.12,7.7,.06],[.1,1.12,5.7,.1]],0xe4e9ed);
+  foil(root,[[0,.85,6.2,.08],[0,4.1,8.3,.04],[0,4.1,9.1,.03],[0,.85,8.9,.07]],0xe0e7ec);
+  for(const side of [-1,1]){
+   beam(root,frame,V(side*.48,-.15,-1.2),V(side*5.35,1.05,1.4),.045);
+   for(let z of [-5.8,-4.8,-3.8])ball(root,glass,side*.51,.5,z,.035,.12,.2);
+   beam(root,metal,V(side*.62,-.28,-.2),V(side*4.9,-.28,1.7),.045);
+  }
+  // Animated two-blade propeller hub and polished spinner.
+  cylinder(root,0x738697,0,.2,-9.02,.23,.32,24).rotation.x=PI/2;
+  ball(root,0xc5d0d8,0,.2,-9.22,.19,.19,.22);
+ }
+ if(index===4){
+  // F-16 intake lip, ventral fins, nozzle petals and a clear single-engine exhaust.
+  cylinder(root,0x9aa9b5,0,-.18,-8.52,.9,.18,40).rotation.x=PI/2;
+  cylinder(root,0x101820,0,-.18,-8.65,.72,.16,40).rotation.x=PI/2;
+  cylinder(root,0x687b8b,0,-.04,17.65,.72,1.15,40).rotation.x=PI/2;
+  cylinder(root,0x17232d,0,-.04,18.28,.55,.18,40).rotation.x=PI/2;
+  for(let k=0;k<16;k++){let a=k*PI/8;beam(root,0x8999a6,V(Math.cos(a)*.57,-.04+Math.sin(a)*.57,18.36),V(Math.cos(a)*.69,-.04+Math.sin(a)*.69,17.92),.035)}
+  for(const side of [-1,1])foil(root,[[side*.25,-.2,8.4,.07],[side*2.9,-.2,12.7,.035],[side*3.15,-.2,13.2,.025],[side*.25,-.2,11.4,.06]],0x536575);
+  // Canopy framing and seat silhouette.
+  beam(root,0x8ca6b8,V(-.56,1.15,-13.0),V(0,1.56,-15.6),.045);
+  beam(root,0x8ca6b8,V(.56,1.15,-13.0),V(0,1.56,-15.6),.045);
+  box(root,0x172431,0,.12,-11.4,.38,.72,1.2);
+ }
+}
 aircraftProfiles.forEach((p,i)=>makeAircraftVisual(p,i));
+aircraftProfiles.forEach((p,i)=>addAircraftDetail(i));
 function selectAircraftVisual(a){const idx=aircraftProfiles.indexOf(a.profile);craft.visible=idx<0;aircraftVisuals.forEach((v,i)=>{if(v)v.root.visible=i===idx});}
 selectAircraftVisual({profile:aircraftProfiles[0]});
 // Sky, cloud sheets and coastal terrain
@@ -4524,7 +4583,7 @@ a.br+=((turnCmd*authority-a.br)*5.6+gust*.006)*dt;
 a.pitch=cl(a.pitch+a.pr*dt,a.ground?0:-1.22,a.ground?.196:1.22);
 a.bank=cl(a.bank+a.br*dt,-1.42,1.42);
 let asymmetric=a.profile.engineCount>1?(a.power[0]-a.power[1])*.15:0;
-let yaw=a.ground?rud*cl(a.gs*.088,0,cl(4.55/Math.max(a.gs,1),.052,.5))+asymmetric*.15:9.81*Math.tan(a.bank)/Math.max(35,v)+rud*.055*a.profile.rudder+beta*.55+asymmetric;yaw=cl(yaw,-.30,.30);
+let yaw=a.ground?rud*cl(a.gs*.088,0,cl(4.55/Math.max(a.gs,1),.052,.5))+asymmetric*.15:9.81*Math.tan(a.bank)/Math.max(35,v)+rud*.055*a.profile.rudder-beta*2.35+asymmetric;yaw=cl(yaw,-.30,.30);
 a.yr+=(yaw-a.yr)*dt*5.2;
 a.psi=wrap(a.psi+a.yr*dt);a.ax=cl(a.br/.54+turnCmd*.48,-1,1);a.ay=cl(a.pr/.21+pitchCmd,-1,1);a.az=rud;
 let sin=Math.sin(a.psi),cos=Math.cos(a.psi);liftDir.crossVectors(R,air).normalize();acc.copy(F).multiplyScalar(thrust).addScaledVector(liftDir,q*coeff).addScaledVector(air,-q*drag/Math.max(v,.5)).addScaledVector(R,cl(-q*.66*beta,-6,6));a.load=acc.y/9.81;acc.y-=9.81;
@@ -4584,7 +4643,7 @@ else if(view===3){local.set(0,9,47).applyAxisAngle(V(0,1,0),-yaw);local.y-=Math.
 else if(view===4){eye.position.set(Math.sin(orbit)*Math.cos(elev),Math.sin(elev),Math.cos(orbit)*Math.cos(elev)).multiplyScalar(dist).applyAxisAngle(V(0,1,0),-yaw).add(display);eye.position.y=Math.max(1.5,eye.position.y);eye.lookAt(display)}
 else if(view<=6){let side=view===5?-1:1;eye.position.set(side*2.08,.5,-7).applyQuaternion(plane.quaternion).add(display);at.set(side*9,-1,2.8).applyQuaternion(plane.quaternion).add(display);eye.up.set(0,1,0).applyQuaternion(plane.quaternion);eye.lookAt(at);eye.up.set(0,1,0)}
 else{eye.position.set(towerX+26,82,towerZ);eye.lookAt(display);fov=cl(5100/eye.position.distanceTo(display),2.6,58)}
-const t=camMove*camMove*(3-2*camMove);if(!menu){selectAircraftVisual(a);aircraftVisuals.forEach(v=>{if(v&&v.gearGroup)v.gearGroup.visible=a.gear>.5;if(v&&v.surfaces){v.surfaces.left.rotation.x=a.ax*.34;v.surfaces.right.rotation.x=-a.ax*.34;v.surfaces.tail.rotation.x=-a.ay*.28;v.surfaces.rudder.rotation.y=a.az*.32}});const f16=aircraftVisuals[4];if(f16&&f16.burner){f16.burner.visible=!!(a.profile.fighter&&(input.ab||keys.Space));f16.burner.material.opacity=f16.burner.visible?.88:0;f16.burner.scale.set(1.1,1.1,1)}}cam.position.copy(fromPos).lerp(eye.position,t);cam.quaternion.copy(fromQuat).slerp(eye.quaternion,t);cam.fov=mix(fromFov,fov,t);off=mix(fromOff,0,t);craft.visible=view>2&&cam.position.distanceTo(display)>5;
+const t=camMove*camMove*(3-2*camMove);if(!menu){selectAircraftVisual(a);aircraftVisuals.forEach(v=>{if(v&&v.gearGroup)v.gearGroup.visible=a.gear>.5;if(v&&v.surfaces){v.surfaces.left.rotation.x=a.ax*.34;v.surfaces.right.rotation.x=-a.ax*.34;v.surfaces.tail.rotation.x=-a.ay*.28;v.surfaces.rudder.rotation.y=a.az*.32}});const f16=aircraftVisuals[4];if(f16&&f16.burner){f16.burner.visible=!!(a.profile.fighter&&(input.ab||keys.Space));f16.burner.material.opacity=f16.burner.visible?.88:0;f16.burner.scale.set(1.1,1.1,1)}const activeVisual=aircraftVisuals[aircraftProfiles.indexOf(a.profile)];if(activeVisual?.prop)activeVisual.prop.rotation.z=clock*(a.eng[0]>.08?34*a.eng[0]:0);if(activeVisual?.props)activeVisual.props.forEach((p,i)=>p.rotation.z=clock*(a.eng[i]>.08?34*a.eng[i]:0));}cam.position.copy(fromPos).lerp(eye.position,t);cam.quaternion.copy(fromQuat).slerp(eye.quaternion,t);cam.fov=mix(fromFov,fov,t);off=mix(fromOff,0,t);craft.visible=view>2&&cam.position.distanceTo(display)>5;
 }
 cam.near=view===7?1.5:menu?1:.28;cam.updateProjectionMatrix();cam.projectionMatrix.elements[8]=off;cam.projectionMatrix.elements[9]=menu?.012:view===0||view===2?-.32:view===1?-.47:0;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();sky.position.copy(cam.position);seaU.time.value=clock;sun.position.copy(plane.position).addScaledVector(skyU.sun.value,100);sun.target.position.copy(plane.position);for(let m of clouds)if(m.visible)m.position.x=m.userData.x+(clock*(selected[2]===3?12:4))%48000;
 let g=menu?0:a.gear,fl=menu?0:a.flap;gearLegs.forEach(({p,leg,nose,i,door})=>{p.visible=g>.025;door.visible=g>.02;door.rotation.z=(i||1)*(1-g)*PI/2;door.scale.y=(nose?1.14:1.86)*g;leg.position.y=menu?0:a.compress;leg.rotation.z=i*(g-1)*1.44;leg.rotation.x=nose?(1-g)*1.52:0;leg.rotation.y=nose&&!menu?a.az*.35:0});wheels.forEach(({w,r})=>w.rotation.x=menu?0:a.spin/r);fans.forEach((m,i)=>m.rotation.z=menu?clock*12:a.eng[i]>.01?a.rotation*(i?1:.97):0);exhausts.forEach((m,i)=>{let p=menu?0:a.power[i];m.visible=p>.12;m.material.opacity=cl((p-.12)*.78,0,.72);let pulse=1+.08*Math.sin(clock*26+i);m.scale.setScalar((1.15+p*2.2)*pulse)});vortices.forEach((m,i)=>{let strength=menu?0:cl((a.load-1.12)*1.5,0,.8)*cl((a.ias-160)/90,0,1);m.visible=strength>.025;m.material.opacity=strength*(.42+.12*Math.sin(clock*9+i));m.scale.set(2.5+strength*6,1.1+strength*2,1)});let touchdown=menu||!a.td?0:cl(1-(a.t-a.td.time)/1.8,0,1);tireSmoke.forEach((m,i)=>{m.visible=touchdown>.01;m.material.opacity=touchdown*.38;m.scale.set(1.2+touchdown*4.8,1.2+touchdown*2.2,1);m.position.y=-2.9+touchdown*.6});flaps.forEach(m=>{m.rotation.x=fl*.14;m.position.set(0,.28*fl,.72*fl)});spoilers.forEach(m=>m.rotation.x=menu?0:-a.sp*.96);elevators.forEach(m=>m.rotation.x=menu?0:-a.ay*.37);ailerons.forEach((m,i)=>m.rotation.x=menu?0:(i?-1:1)*a.ax*.52);rudder.rotation.y=menu?0:a.az*.47;
