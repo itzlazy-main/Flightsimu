@@ -78,6 +78,21 @@ jobs:
             if (headingError > 12) throw new Error('Autopilot heading capture failed: ' + JSON.stringify(flightChecks.capture));
             if (!flightChecks.controlsAfterRelease.bankSettled) throw new Error('Sidestick did not return aircraft toward wings-level');
             console.log('PASS: mobile sidestick, takeoff, stable release, autopilot heading and altitude capture');
+            const touchCheck = await page.evaluate(() => {
+              const el = document.querySelector('#stick'), r = el.getBoundingClientRect();
+              const base = {pointerId:77,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true};
+              el.dispatchEvent(new PointerEvent('pointerdown',{...base,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+              window.dispatchEvent(new PointerEvent('pointermove',{...base,clientX:r.left+r.width*.78,clientY:r.top+r.height*.22}));
+              const active = window.__OPEN_GAME_TEST__.snapshot().controls;
+              window.dispatchEvent(new PointerEvent('pointerup',{...base,clientX:r.left+r.width*.78,clientY:r.top+r.height*.22}));
+              const released = window.__OPEN_GAME_TEST__.snapshot().controls;
+              return {active,released};
+            });
+            if (Math.abs(touchCheck.active.x) < .2 || Math.abs(touchCheck.active.y) < .2 ||
+                Math.abs(touchCheck.released.x) > .02 || Math.abs(touchCheck.released.y) > .02) {
+              throw new Error('Touch sidestick input/recentering failed: ' + JSON.stringify(touchCheck));
+            }
+            console.log('PASS: touch-pointer sidestick input and spring recentering');
             await page.reload({waitUntil:'domcontentloaded'});
             await page.waitForTimeout(3500);
             await page.locator('#pick0').click();
