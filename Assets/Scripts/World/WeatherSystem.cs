@@ -37,7 +37,30 @@ namespace Skybound.World
             RenderSettings.fogDensity = 0.000015f + cloudCoverage * 0.000025f;
         }
 
-        private void BuildCloudDeck()\n        {\n            Material cloud = new Material(Shader.Find("Standard"));\n            cloud.color = new Color(0.92f, 0.95f, 1f, 0.55f);\n            cloud.SetFloat("_Mode", 3f); cloud.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);\n            cloud.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);\n            cloud.SetInt("_ZWrite", 0); cloud.DisableKeyword("_ALPHATEST_ON");\n            cloud.EnableKeyword("_ALPHABLEND_ON"); cloud.DisableKeyword("_ALPHAPREMULTIPLY_ON");\n            cloud.renderQueue = 3000;\n            System.Random random = new System.Random(41);\n            for (int i = 0; i < 32; i++)\n            {\n                GameObject puff = GameObject.CreatePrimitive(PrimitiveType.Sphere);\n                puff.name = "Procedural cumulus cloud";\n                puff.transform.position = new Vector3((float)random.NextDouble() * 220000f - 110000f, 2200f + (float)random.NextDouble() * 2600f, (float)random.NextDouble() * 340000f - 170000f);\n                float size = 900f + (float)random.NextDouble() * 1800f;\n                puff.transform.localScale = new Vector3(size * 1.8f, size * 0.28f, size);\n                puff.GetComponent<Renderer>().material = cloud;\n                Destroy(puff.GetComponent<Collider>());\n                cloudPuffs.Add(puff.transform);\n            }\n        }\n\n        public Vector3 WindAt(Vector3 position, float time)
+        private void BuildCloudDeck()
+        {
+            Material cloud = new Material(Shader.Find("Standard"));
+            cloud.color = new Color(0.92f, 0.95f, 1f, 0.55f);
+            cloud.SetFloat("_Mode", 3f); cloud.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            cloud.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            cloud.SetInt("_ZWrite", 0); cloud.DisableKeyword("_ALPHATEST_ON");
+            cloud.EnableKeyword("_ALPHABLEND_ON"); cloud.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            cloud.renderQueue = 3000;
+            System.Random random = new System.Random(41);
+            for (int i = 0; i < 32; i++)
+            {
+                GameObject puff = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                puff.name = "Procedural cumulus cloud";
+                puff.transform.position = new Vector3((float)random.NextDouble() * 220000f - 110000f, 2200f + (float)random.NextDouble() * 2600f, (float)random.NextDouble() * 340000f - 170000f);
+                float size = 900f + (float)random.NextDouble() * 1800f;
+                puff.transform.localScale = new Vector3(size * 1.8f, size * 0.28f, size);
+                puff.GetComponent<Renderer>().material = cloud;
+                Destroy(puff.GetComponent<Collider>());
+                cloudPuffs.Add(puff.transform);
+            }
+        }
+
+        public Vector3 WindAt(Vector3 position, float time)
         {
             Vector3 direction = windFrom.sqrMagnitude > 0.01f ? windFrom.normalized : Vector3.forward;
             float speed = windSpeedKnots * 0.514444f;
