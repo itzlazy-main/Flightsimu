@@ -8,7 +8,8 @@ namespace Skybound.Flight
     {
         private FlightModel aircraft;
         private KeralaAirports airports;
-        private GUIStyle titleStyle, hudStyle, smallStyle;\n        private ChaseCamera chaseCamera;
+        private GUIStyle titleStyle, hudStyle, smallStyle;
+        private ChaseCamera chaseCamera;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateIfMissing()
@@ -122,7 +123,8 @@ namespace Skybound.Flight
             GUI.Box(new Rect(Screen.width - 290, 130, 270, 110), "AIRPORT / ROUTE");
             GUI.Label(new Rect(Screen.width - 275, 155, 245, 80),
                 "1  Kochi  /  VOCI\n2  Kozhikode  /  VOCL\n3  Trivandrum  /  VOTV\nSelect airport buttons above", smallStyle);
-            if (GUI.Button(new Rect(Screen.width - 150, Screen.height - 52, 130, 34), chaseCamera != null && chaseCamera.cockpitView ? "CHASE VIEW" : "COCKPIT VIEW") && chaseCamera != null) chaseCamera.ToggleView();\n            GUI.Label(new Rect(18, Screen.height - 54, 900, 42),
+            if (GUI.Button(new Rect(Screen.width - 150, Screen.height - 52, 130, 34), chaseCamera != null && chaseCamera.cockpitView ? "CHASE VIEW" : "COCKPIT VIEW") && chaseCamera != null) chaseCamera.ToggleView();
+            GUI.Label(new Rect(18, Screen.height - 54, 900, 42),
                 "W/S PITCH   A/D ROLL   Q/E RUDDER   SHIFT/CTRL THROTTLE   G GEAR   SPACE BRAKES   R RESET   JOYSTICK + TOUCH SUPPORTED", smallStyle);
         }
     }
