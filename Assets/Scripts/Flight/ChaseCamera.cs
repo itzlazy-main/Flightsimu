@@ -7,7 +7,9 @@ namespace Skybound.Flight
         public Transform target;
         public Vector3 localOffset = new Vector3(0f, 5f, -24f);
         public float positionSmooth = 4f;
-        public float rotationSmooth = 3f;\n        public bool cockpitView;\n        public Vector3 cockpitOffset = new Vector3(0f, 2.1f, 1.7f);
+        public float rotationSmooth = 3f;
+        public bool cockpitView;
+        public Vector3 cockpitOffset = new Vector3(0f, 2.1f, 1.7f);
 
         private void LateUpdate()
         {
