@@ -4404,10 +4404,15 @@ function makeAircraftVisual(profile,index){
  }
  // Each aircraft gets its own flight-deck geometry, instrument layout and controls.
  const cabin=group(root);cabin.userData.isCabin=true;
- box(cabin,0x182a3a,0,-.48,index===2?-4.8:-11.1,index===2?1.08:2.25,.18,1.0);
+ const panelZ=[-13.55,-13.65,-6.25,-13.25,-13.45][index],panelW=[2.25,2.2,1.08,2.1,1.35][index];
+ box(cabin,0x182a3a,0,-.48,panelZ,panelW,.18,1.0);
  const count=index===4?3:index===2?4:6;
- for(let k=0;k<count;k++){let x=(k-(count-1)/2)*(index===4?.43:.57),z=index===2?-5.22:-11.53;box(cabin,index===4?0x173c48:0x071522,x,-.26+(k%2)*.08,z,.38,.31,.07);box(cabin,index===4?0x21c9d8:0x25a7c5,x,-.26+(k%2)*.08,z-.035,.31,.23,.025)}
- box(cabin,0x080f19,0,-.05,index===2?-5.9:-12.1,index===4?1.1:1.45,.09,.22);
+ for(let k=0;k<count;k++){let x=(k-(count-1)/2)*(index===4?.43:.57),z=panelZ-.35;box(cabin,index===4?0x173c48:0x071522,x,-.26+(k%2)*.08,z,.38,.31,.07);box(cabin,index===4?0x21c9d8:0x25a7c5,x,-.26+(k%2)*.08,z-.035,.31,.23,.025)}
+ if(index===2||index===3){for(let k=0;k<6;k++){let x=(k%3-1)*.31,y=-.25-Math.floor(k/3)*.27;let dial=cylinder(cabin,0x080f18,x,y,panelZ-.48,.115,.045,24);dial.rotation.x=PI/2;let face=cylinder(cabin,0x9db3bf,x,y,panelZ-.515,.085,.018,24);face.rotation.x=PI/2;beam(cabin,0x142637,V(x,y,panelZ-.53),V(x+.045,y+.045,panelZ-.55),.012)}}
+ box(cabin,0x080f19,0,-.05,panelZ-.55,index===4?1.1:1.45,.09,.22);
+ if(index===0||index===4){let stick=group(cabin,index===4?.46:.82,-.63,panelZ+.45);beam(stick,0x566b7a,V(0,0,0),V(0,.65,-.12),.065);ball(stick,index===4?0x1c2c3b:0x111b24,0,.69,-.12,.15,.12,.16);box(cabin,0x273744,index===4?-.48:-.82,-.68,panelZ+.55,.42,.12,.5)}
+ else{beam(cabin,0x5a6d7c,V(0,-.62,panelZ+.42),V(0,.05,panelZ+.48),.07);beam(cabin,0x283846,V(-.48,.04,panelZ+.48),V(.48,.04,panelZ+.48),.065);for(let side of [-1,1])ball(cabin,0x111c28,side*.48,.04,panelZ+.48,.1,.1,.1)}
+ if(index===4){box(cabin,0x214d5e,0,.48,panelZ-.95,.92,.42,.035);box(cabin,0x45d7e7,0,.48,panelZ-.98,.72,.28,.018);box(cabin,0x1b2835,.58,-.62,panelZ+.55,.28,.55,.65)}
  for(let side of [-1,1]){box(cabin,0x344454,side*(index===4?.48:.72),-.55,index===2?-4.2:-9.7,.12,.85,.12);box(cabin,0x101b26,side*.35,-.58,index===2?-4.3:-9.8,.55,.08,.5)}
  root.traverse(m=>{if(m.isMesh)m.castShadow=true});
  const gearGroup=group(root);for(const [x,z,r] of [[-2.3,1.2,.43],[2.3,1.2,.43],[0,-9,.3]]){beam(gearGroup,0x667887,V(x,-.25,z),V(x,-1.55,z),.075);cylinder(gearGroup,0x171f28,x,-1.63,z,r,.24,18).rotation.z=PI/2}
