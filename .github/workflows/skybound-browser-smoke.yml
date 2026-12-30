@@ -240,16 +240,46 @@ jobs:
             const liveDiagnostics = await livePage.evaluate(() => JSON.parse(document.querySelector('#liveWorldDiagnostics').textContent));
             await livePage.evaluate(() => document.querySelector('#liveWorldDiagnostics')?.remove());
             const liveScreenshots = [];
-            const captureLive = async (name, args) => {
+            const liveScreenshotResults = [];
+            const captureLive = async (name, args, terrainClearanceM = null) => {
               await livePage.evaluate(values => window.__OPEN_GAME_TEST__.setGeoForTest(...values), args);
-              await livePage.waitForFunction(() => {
-                const terrain = window.__OPEN_GAME_TEST__.worldChecks().terrain;
-                return terrain.loaded > 0 && terrain.terrainMeshesGenerated > 0 &&
-                  terrain.terrainData?.decodedTiles > 0;
-              }, null, {timeout:25000}).catch(() => null);
+              const sampleTarget = {lat:args[1],lon:args[2],terrainClearanceM};
+              try {
+                await livePage.waitForFunction(target => {
+                  const test = window.__OPEN_GAME_TEST__;
+                  const terrain = test.worldChecks().terrain;
+                  return terrain.loaded > 0 && terrain.terrainMeshesGenerated > 0 &&
+                    terrain.terrainData?.decodedTiles > 0 &&
+                    (target.terrainClearanceM === null ||
+                      Number.isFinite(test.elevationAtForTest(target.lat,target.lon)));
+                }, sampleTarget, {timeout:25000});
+              } catch (error) {
+                liveScreenshotResults.push({name,status:'terrain-stream-timeout',error:error.message});
+                return;
+              }
+              const clearance = terrainClearanceM === null ? null :
+                await livePage.evaluate(value => window.__OPEN_GAME_TEST__.setHeightAboveTerrainForTest(value), terrainClearanceM);
+              if (terrainClearanceM !== null && !clearance) {
+                liveScreenshotResults.push({name,status:'terrain-sample-unavailable'});
+                return;
+              }
+              if (terrainClearanceM !== null) {
+                try {
+                  await livePage.waitForFunction(target =>
+                    Number.isFinite(window.__OPEN_GAME_TEST__.elevationAtForTest(target.lat,target.lon)) &&
+                    window.__OPEN_GAME_TEST__.worldChecks().terrain.loaded > 0,
+                  {lat:args[1],lon:args[2]}, {timeout:25000});
+                } catch (error) {
+                  liveScreenshotResults.push({name,status:'terrain-clearance-stream-timeout',error:error.message});
+                  return;
+                }
+              }
               const status = await livePage.evaluate(() => window.__OPEN_GAME_TEST__.worldChecks().terrain);
               if (!status.loaded || !status.terrainMeshesGenerated ||
-                  !status.terrainData?.decodedTiles || status.fixtureMode) return;
+                  !status.terrainData?.decodedTiles || status.fixtureMode) {
+                liveScreenshotResults.push({name,status:'live-render-not-ready'});
+                return;
+              }
               await livePage.waitForTimeout(800);
               const path = `artifacts/world/live-${name}.png`;
               await livePage.screenshot({path, animations:'disabled'});
@@ -258,8 +288,11 @@ jobs:
                 loadedTiles:status.loaded,
                 desiredTiles:status.desired,
                 decodedTiles:status.terrainData.decodedTiles,
-                terrainMeshesGenerated:status.terrainMeshesGenerated
+                terrainMeshesGenerated:status.terrainMeshesGenerated,
+                terrainElevationM:clearance?.terrainElevationM??null,
+                terrainClearanceM:clearance?.clearanceM??null
               });
+              liveScreenshotResults.push({name,status:'captured'});
             };
             console.log('LIVE GEOGRAPHIC DATA DIAGNOSTIC:', JSON.stringify(liveDiagnostics));
             if (liveDiagnostics.elevations.some(item => item.status === 'decoded')) {
@@ -272,7 +305,7 @@ jobs:
               await captureLive('VOCI-runway', ['VOCI', 10.151047, 76.400838, 650, 3, 90]);
               await captureLive('Kochi-coast', ['VOCI', 10.02, 76.18, 9000, 4]);
               await captureLive('OMDB-airport', ['OMDB', 25.24979, 55.370992, 9000, 4]);
-              await captureLive('mountain-terrain', ['EGLL', 27.9881, 86.925, 4800, 4]);
+              await captureLive('mountain-terrain', ['EGLL', 27.9881, 86.925, 9000, 4], 1000);
               await captureLive('aircraft-above-terrain', ['VOCI', 10.151047, 76.400838, 9000, 3]);
               const boundary = await livePage.evaluate(() => {
                 const tile = window.__OPEN_GAME_TEST__.latLonToTile(10.151047, 76.400838, 14);
@@ -286,6 +319,7 @@ jobs:
               initialPageProviderRequestFailures:providerRequestFailures,
               providerRequestFailures:liveProviderRequestFailures,
               screenshots:liveScreenshots,
+              screenshotResults:liveScreenshotResults,
               screenshotsRequireDecodedLiveDem:true
             }, null, 2));
             console.log('LIVE TERRAIN SCREENSHOTS:', JSON.stringify(liveScreenshots));
