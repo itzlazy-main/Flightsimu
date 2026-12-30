@@ -16,12 +16,13 @@ import {
 } from '../src/world/airport-world.mjs';
 import {
   decodeTerrariumRGBA,
+  createTerrariumTileLoader,
   ElevationStreamer,
   terrainRadiusForZoom,
   terrainZoomForAltitude
 } from '../src/world/terrain-stream.mjs';
 import { terrainVertexColor } from '../src/world/global-world.mjs';
-import { loadAirportFeatures, parseAirportFeatures } from '../src/world/osm-airport.mjs';
+import { loadAirportFeatures, openStreetMapStats, parseAirportFeatures } from '../src/world/osm-airport.mjs';
 import airportData from '../assets/world/airports.json' with { type: 'json' };
 
 const airport = code => airportData.airports.find(item => item.icao === code);
@@ -88,6 +89,106 @@ test('terrain streamer loads nearby chunks, samples elevation, and swaps the act
   assert.equal(streamer.status().active, 25);
   assert.ok(requests.length > 25);
   assert.ok(streamer.status().cached <= 48);
+});
+
+test('terrain streaming limits concurrent downloads while resolving the complete desired ring', async () => {
+  let active = 0, maximumActive = 0;
+  const streamer = new ElevationStreamer({
+    radius: 1,
+    maxConcurrentLoads: 2,
+    loadTile: async (z, x, y) => {
+      active++;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise(resolve => setTimeout(resolve, 1));
+      active--;
+      return makeTile(z, x, y);
+    }
+  });
+  streamer.update(10.151047, 76.400838, 900);
+  await Promise.all([...streamer.pending.values()]);
+  assert.equal(maximumActive, 2);
+  assert.equal(streamer.status().active, 25);
+});
+
+test('Terrarium loader retries transient HTTP failures and reports decoded live-data metrics', async () => {
+  let calls = 0;
+  const pixels = new Uint8ClampedArray(256 * 256 * 4);
+  pixels.fill(255);
+  const loader = createTerrariumTileLoader({
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 1) return new Response('temporary provider failure', { status: 503 });
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+    },
+    cacheStorage: null,
+    createImageBitmapImpl: async () => ({ close() {} }),
+    canvasFactory: () => ({
+      getContext: () => ({
+        drawImage() {},
+        getImageData: () => ({ data: pixels, width: 256, height: 256 })
+      })
+    }),
+    retryDelaysMs: [0]
+  });
+  const tile = await loader(10, 512, 400);
+  assert.equal(tile.elevations.length, 256 * 256);
+  assert.equal(calls, 2);
+  assert.deepEqual(
+    (({ networkRequests, retries, httpErrors, downloadedTiles, decodedTiles, decodedSamples, lastHttpStatus }) =>
+      ({ networkRequests, retries, httpErrors, downloadedTiles, decodedTiles, decodedSamples, lastHttpStatus }))(loader.stats()),
+    { networkRequests: 2, retries: 1, httpErrors: 1, downloadedTiles: 1, decodedTiles: 1, decodedSamples: 65_536, lastHttpStatus: 200 }
+  );
+});
+
+test('Terrarium loader reuses cached PNG responses and reports cache hits', async () => {
+  const entries = new Map();
+  const cache = {
+    match: async key => entries.get(key)?.clone() || null,
+    put: async (key, response) => entries.set(key, response),
+    keys: async () => [...entries.keys()],
+    delete: async key => entries.delete(key)
+  };
+  const pixels = new Uint8ClampedArray(256 * 256 * 4);
+  let requests = 0;
+  const loader = createTerrariumTileLoader({
+    fetchImpl: async () => {
+      requests++;
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+    },
+    cacheStorage: { open: async () => cache },
+    createImageBitmapImpl: async () => ({ close() {} }),
+    canvasFactory: () => ({
+      getContext: () => ({
+        drawImage() {},
+        getImageData: () => ({ data: pixels, width: 256, height: 256 })
+      })
+    })
+  });
+  await loader(10, 512, 400);
+  await loader(10, 512, 400);
+  assert.equal(requests, 1);
+  assert.equal(loader.stats().cacheMisses, 1);
+  assert.equal(loader.stats().cacheHits, 1);
+  assert.equal(loader.stats().decodedTiles, 2);
+});
+
+test('Terrarium loader retries a timed-out request only within the configured retry bound', async () => {
+  let requests = 0;
+  const loader = createTerrariumTileLoader({
+    fetchImpl: async (_url, { signal }) => {
+      requests++;
+      return new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+    cacheStorage: null,
+    requestTimeoutMs: 5,
+    retryDelaysMs: [0]
+  });
+  await assert.rejects(loader(10, 512, 400), /timed out/);
+  assert.equal(requests, 2);
+  assert.equal(loader.stats().failedTiles, 1);
+  assert.equal(loader.stats().lastFailureKind, 'timeout');
 });
 
 test('adjacent streamed terrain tiles share identical boundary elevations', async () => {
@@ -301,4 +402,36 @@ test('airport scenery requests use the airport coordinates and mapped feature cl
   assert.ok(query.includes('["highway"'));
   assert.ok(query.includes('["waterway"'));
   assert.ok(query.includes('["building"]'));
+});
+
+test('Overpass retries transient provider failures and reports mapped-feature diagnostics', async () => {
+  let calls = 0;
+  const before = openStreetMapStats();
+  const features = await loadAirportFeatures(
+    { icao: 'OMDB', lat: 25.24979, lon: 55.370992 },
+    {
+      endpoint: 'https://overpass.test/api',
+      cacheStorage: null,
+      retryDelaysMs: [0],
+      fetchImpl: async () => {
+        calls++;
+        if (calls === 1) return new Response('rate limited', { status: 429 });
+        return new Response(JSON.stringify({ elements: [
+          { type: 'way', id: 8, tags: { aeroway: 'terminal' }, geometry: [
+            { lat: 25.24, lon: 55.37 }, { lat: 25.241, lon: 55.37 },
+            { lat: 25.241, lon: 55.371 }, { lat: 25.24, lon: 55.37 }
+          ] }
+        ] }), { status: 200 });
+      }
+    }
+  );
+  const after = openStreetMapStats();
+  assert.equal(calls, 2);
+  assert.equal(features.length, 1);
+  assert.equal(after.networkRequests - before.networkRequests, 2);
+  assert.equal(after.retries - before.retries, 1);
+  assert.equal(after.httpErrors - before.httpErrors, 1);
+  assert.equal(after.downloadedResponses - before.downloadedResponses, 1);
+  assert.equal(after.receivedFeatures - before.receivedFeatures, 1);
+  assert.equal(after.lastHttpStatus, 200);
 });

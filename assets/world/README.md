@@ -54,6 +54,21 @@ coverage. Mapzen tile attribution and source-data details are documented at
 <https://github.com/tilezen/joerd/blob/master/docs/attribution.md>; the
 underlying sources and their regional credits vary.
 
+The browser data diagnostic is available at `/?world-diagnostics=1`. It
+contacts the Terrarium provider for one tile at VOCI, OMDB, EGLL, KJFK, and
+RJTT, decodes the returned samples, and separately queries OSM around VOCI and
+OMDB. The on-page JSON distinguishes successful downloads from unavailable
+providers and includes HTTP status, retry, cache, decode, and feature counts.
+The diagnostic is live-only: deterministic browser fixtures are not used as a
+fallback. It is intentionally limited to five elevation tiles and two small
+airport-area queries to avoid unnecessary public-service load.
+
+Terrain requests use browser CORS, a 12-second timeout, one retry for network,
+HTTP 429, and server errors, and a four-request streaming concurrency limit.
+OpenStreetMap queries use a 20-second timeout, one retry for transient failures,
+two concurrent airport requests, and browser Cache Storage. Cache failures are
+reported in diagnostic metrics and do not prevent an uncached provider request.
+
 ## Airport-area scenery
 
 When a flight starts, SKYBOUND requests OpenStreetMap ways within 4.5 km of
@@ -79,4 +94,6 @@ integrated with geographic position, but the automated route test covers a
 120-second VOCI-to-OMDB segment, not a complete cross-continent flight or
 landing. External data sources were unreachable in the development
 environment, so live DEM and Overpass coverage still requires verification
-from a browser with network access.
+from a browser with network access. The smoke workflow records fixture checks
+separately from live provider diagnostics; fixture-render screenshots are
+explicitly labeled and are not evidence of live geographic data.

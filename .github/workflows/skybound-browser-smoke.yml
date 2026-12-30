@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test global geodesy, terrain streaming and real airport data
+      - name: Test deterministic world, airport, and provider-loader fixtures
         run: node --test scripts/world.test.mjs
       - name: Extract and syntax-check simulator JavaScript
         run: |
@@ -44,16 +44,30 @@ jobs:
         run: |
           python3 -m http.server 4173 >/tmp/skybound-server.log 2>&1 &
           node --input-type=commonjs <<'JS'
+          const fs = require('node:fs/promises');
           const { chromium } = require('playwright');
           (async () => {
+            await fs.mkdir('artifacts/world', {recursive:true});
             const browser = await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
             const page = await browser.newPage({viewport:{width:1365,height:768}});
             const errors = [];
+            const failedAssets = [];
+            const providerRequestFailures = [];
             page.on('pageerror', e => errors.push(e.message));
-            page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+            page.on('requestfailed', request => {
+              const failure = {url:request.url(),error:request.failure()?.errorText||'request failed'};
+              if (/s3\.amazonaws\.com|overpass-api\.de/.test(request.url())) providerRequestFailures.push(failure);
+              else failedAssets.push(failure);
+            });
+            page.on('console', m => {
+              if (m.type() !== 'error') return;
+              if (m.text().includes('Failed to load resource') && m.text().includes('ERR_NAME_NOT_RESOLVED')) return;
+              errors.push(m.text());
+            });
             await page.goto('http://127.0.0.1:4173', {waitUntil:'domcontentloaded'});
             await page.waitForTimeout(5000);
             if (!(await page.locator('#pick0').isVisible())) throw new Error('Flight setup did not render');
+            await page.evaluate(() => window.__OPEN_GAME_TEST__.useTerrainFixture());
             const menuOverlap = await page.evaluate(() => window.__OPEN_GAME_TEST__.menuOverlapChecks());
             console.log('MENU AIRCRAFT VISIBILITY:', JSON.stringify(menuOverlap));
             if (menuOverlap.proceduralCraftVisible || menuOverlap.visibleAircraftRoots !== 1 || menuOverlap.activeAircraftRoot !== 0) {
@@ -153,7 +167,7 @@ jobs:
             await page.waitForTimeout(100);
             const releasedInput = await page.evaluate(() => window.__OPEN_GAME_TEST__.snapshot().controls);
             if (Math.abs(releasedInput.x) > .02 || Math.abs(releasedInput.y) > .02) throw new Error('Sidestick did not recenter after release: ' + JSON.stringify(releasedInput));
-            if (errors.length) throw new Error('Browser errors: ' + errors.join(' | '));
+            if (errors.length || failedAssets.length) throw new Error('Browser errors/assets: ' + JSON.stringify({errors,failedAssets}));
             const flightChecks = await page.evaluate(() => window.__OPEN_GAME_TEST__.flightChecks());
             console.log('FLIGHT CHECKS:', JSON.stringify(flightChecks));
             if (flightChecks.departure.ground || flightChecks.departure.height < 10) throw new Error('Aircraft failed takeoff/rotation diagnostic');
@@ -181,6 +195,88 @@ jobs:
               throw new Error('Touch sidestick input/recentering failed: ' + JSON.stringify(touchCheck));
             }
             console.log('PASS: touch-pointer sidestick input and spring recentering');
+            const fixtureScreenshots = [];
+            const captureFixture = async (name, args) => {
+              await page.evaluate(values => window.__OPEN_GAME_TEST__.setGeoForTest(...values), args);
+              await page.waitForFunction(() => {
+                const terrain = window.__OPEN_GAME_TEST__.worldChecks().terrain;
+                return terrain.fixtureMode && terrain.loaded > 0;
+              }, null, {timeout:15000});
+              await page.waitForTimeout(250);
+              const path = `artifacts/world/fixture-${name}.png`;
+              await page.screenshot({path, animations:'disabled'});
+              fixtureScreenshots.push(path);
+            };
+            const runwayStart = await page.evaluate(() => window.__OPEN_GAME_TEST__.snapshot().aircraft);
+            await captureFixture('VOCI-runway', ['VOCI', runwayStart.worldLat, runwayStart.worldLon, 2, 3, runwayStart.runwayHeading]);
+            await captureFixture('VOCI-overhead', ['VOCI', 10.151047, 76.400838, 650, 4]);
+            await captureFixture('Kochi-coast', ['VOCI', 10.02, 76.18, 2400, 4]);
+            await captureFixture('OMDB-airport', ['OMDB', 25.24979, 55.370992, 650, 4]);
+            await captureFixture('Himalaya-terrain', ['EGLL', 27.9881, 86.925, 3200, 4]);
+            await captureFixture('aircraft-above-terrain', ['VOCI', 10.151047, 76.400838, 9000, 3]);
+            const vociBoundary = await page.evaluate(() => {
+              const tile = window.__OPEN_GAME_TEST__.latLonToTile(10.151047, 76.400838, 14);
+              return window.__OPEN_GAME_TEST__.tileBounds(tile.z, tile.x, tile.y);
+            });
+            await captureFixture('chunk-boundary-before', ['VOCI', 10.151047, vociBoundary.east - .00005, 700, 4]);
+            await captureFixture('chunk-boundary-after', ['VOCI', 10.151047, vociBoundary.east + .00005, 700, 4]);
+            await fs.writeFile('artifacts/world/fixture-screenshot-manifest.json', JSON.stringify({
+              source:'actual SKYBOUND WebGL renderer using deterministic fixture terrain and airport features',
+              screenshots:fixtureScreenshots,
+              fixtureOnly:true
+            }, null, 2));
+            console.log('FIXTURE RENDER SCREENSHOTS (NOT LIVE-DATA EVIDENCE):', JSON.stringify(fixtureScreenshots));
+            const livePage = await browser.newPage({viewport:{width:1365,height:768}});
+            const liveProviderRequestFailures = [];
+            livePage.on('requestfailed', request => liveProviderRequestFailures.push({
+              url:request.url(),
+              error:request.failure()?.errorText||'request failed'
+            }));
+            await livePage.goto('http://127.0.0.1:4173/?world-diagnostics=1', {waitUntil:'commit',timeout:120000});
+            await livePage.waitForFunction(() => {
+              const panel = document.querySelector('#liveWorldDiagnostics');
+              return panel && panel.textContent !== 'Probing live Terrarium and OpenStreetMap providers…';
+            }, null, {timeout:210000});
+            const liveDiagnostics = await livePage.evaluate(() => JSON.parse(document.querySelector('#liveWorldDiagnostics').textContent));
+            await livePage.evaluate(() => document.querySelector('#liveWorldDiagnostics')?.remove());
+            const liveScreenshots = [];
+            const captureLive = async (name, args) => {
+              await livePage.evaluate(values => window.__OPEN_GAME_TEST__.setGeoForTest(...values), args);
+              await livePage.waitForFunction(() => {
+                const terrain = window.__OPEN_GAME_TEST__.worldChecks().terrain;
+                return terrain.loaded > 0 && terrain.terrainMeshesGenerated > 0 &&
+                  terrain.terrainData?.decodedTiles > 0;
+              }, null, {timeout:25000}).catch(() => null);
+              const status = await livePage.evaluate(() => window.__OPEN_GAME_TEST__.worldChecks().terrain);
+              if (!status.loaded || !status.terrainMeshesGenerated ||
+                  !status.terrainData?.decodedTiles || status.fixtureMode) return;
+              const path = `artifacts/world/live-${name}.png`;
+              await livePage.screenshot({path, animations:'disabled'});
+              liveScreenshots.push({path, loadedTiles:status.loaded, desiredTiles:status.desired, decodedTiles:status.terrainData.decodedTiles});
+            };
+            console.log('LIVE GEOGRAPHIC DATA DIAGNOSTIC:', JSON.stringify(liveDiagnostics));
+            if (liveDiagnostics.elevations.some(item => item.status === 'decoded')) {
+              await livePage.evaluate(() => {
+                document.querySelector('#fromAirport').value = 'VOCI';
+                document.querySelector('#start').click();
+              });
+              await livePage.waitForTimeout(1000);
+              await captureLive('VOCI-overhead', ['VOCI', 10.151047, 76.400838, 9000, 4]);
+              await captureLive('VOCI-runway', ['VOCI', 10.151047, 76.400838, 650, 3, 90]);
+              await captureLive('Kochi-coast', ['VOCI', 10.02, 76.18, 9000, 4]);
+              await captureLive('OMDB-airport', ['OMDB', 25.24979, 55.370992, 9000, 4]);
+              await captureLive('mountain-terrain', ['EGLL', 27.9881, 86.925, 9000, 4]);
+              await captureLive('aircraft-above-terrain', ['VOCI', 10.151047, 76.400838, 9000, 3]);
+            }
+            await fs.writeFile('artifacts/world/live-data-diagnostics.json', JSON.stringify({
+              diagnostic:liveDiagnostics,
+              initialPageProviderRequestFailures:providerRequestFailures,
+              providerRequestFailures:liveProviderRequestFailures,
+              screenshots:liveScreenshots,
+              screenshotsRequireDecodedLiveDem:true
+            }, null, 2));
+            console.log('LIVE TERRAIN SCREENSHOTS:', JSON.stringify(liveScreenshots));
+            await livePage.close();
             await page.reload({waitUntil:'domcontentloaded'});
             await page.waitForTimeout(3500);
             await page.locator('#pick0').click();
@@ -205,3 +301,11 @@ jobs:
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
           JS
+      - name: Upload world diagnostic screenshots and live-data report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: skybound-world-diagnostics
+          path: artifacts/world/
+          if-no-files-found: warn
+          retention-days: 14

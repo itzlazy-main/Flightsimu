@@ -66,10 +66,29 @@ export function createTerrariumTileLoader({
     throw new Error('Terrarium PNG decoding requires Canvas or OffscreenCanvas');
   },
   cacheName = 'skybound-terrain-terrarium-v1',
-  maxCachedResponses = 256
+  maxCachedResponses = 256,
+  requestTimeoutMs = 12_000,
+  retryDelaysMs = [400]
 } = {}) {
   if (!fetchImpl) throw new Error('Fetch is unavailable; global terrain tiles cannot be loaded');
   let cachePromise = null, writes = 0;
+  const metrics = {
+    provider: TERRARIUM_TILE_ROOT,
+    networkRequests: 0,
+    retries: 0,
+    httpErrors: 0,
+    networkErrors: 0,
+    downloadedTiles: 0,
+    decodedTiles: 0,
+    decodedSamples: 0,
+    cacheHits: 0,
+    cacheMisses: 0,
+    cacheErrors: 0,
+    failedTiles: 0,
+    lastHttpStatus: null,
+    lastFailureKind: null,
+    lastError: null
+  };
   const getCache = () => {
     if (!cacheStorage?.open) return Promise.resolve(null);
     cachePromise ||= cacheStorage.open(cacheName);
@@ -79,53 +98,121 @@ export function createTerrariumTileLoader({
   async function decode(response) {
     if (!createImageBitmapImpl) throw new Error('ImageBitmap is unavailable for DEM decoding');
     const bitmap = await createImageBitmapImpl(await response.blob());
-    const canvas = canvasFactory();
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('Unable to allocate a canvas for DEM decoding');
-    context.drawImage(bitmap, 0, 0, TILE_SIZE, TILE_SIZE);
-    bitmap.close?.();
-    const image = context.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
-    const raster = decodeTerrariumRGBA(image.data, image.width, image.height);
-    return raster;
+    try {
+      const canvas = canvasFactory();
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('Unable to allocate a canvas for DEM decoding');
+      context.drawImage(bitmap, 0, 0, TILE_SIZE, TILE_SIZE);
+      const image = context.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
+      return decodeTerrariumRGBA(image.data, image.width, image.height);
+    } finally {
+      bitmap.close?.();
+    }
   }
 
-  return async function loadTerrariumTile(z, x, y) {
+  async function loadTerrariumTile(z, x, y) {
     const n = 2 ** z;
     const wrappedX = ((x % n) + n) % n;
     if (!Number.isInteger(z) || z < 0 || z > 22 || y < 0 || y >= n) {
       throw new RangeError(`Invalid Terrarium tile coordinate ${z}/${x}/${y}`);
     }
     const url = `${TERRARIUM_TILE_ROOT}/${z}/${wrappedX}/${y}.png`;
-    const cache = await getCache();
-    let response = cache ? await cache.match(url) : null;
-    if (!response) {
-      response = await fetchImpl(url, { mode: 'cors' });
-      if (!response.ok) throw new Error(`Terrain tile request failed (${response.status}): ${z}/${wrappedX}/${y}`);
-      if (cache) {
-        await cache.put(url, response.clone());
-        writes++;
-        if (writes % 16 === 0) {
-          const keys = await cache.keys();
-          for (const key of keys.slice(0, Math.max(0, keys.length - maxCachedResponses))) {
-            await cache.delete(key);
+    try {
+      let cache = null, response = null;
+      try {
+        cache = await getCache();
+        response = cache ? await cache.match(url) : null;
+      } catch {
+        metrics.cacheErrors++;
+      }
+      if (response) {
+        metrics.cacheHits++;
+      } else {
+        metrics.cacheMisses++;
+        let lastError;
+        for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(new Error(`Terrarium request timed out after ${requestTimeoutMs} ms`)), requestTimeoutMs);
+          metrics.networkRequests++;
+          try {
+            response = await fetchImpl(url, { mode: 'cors', signal: controller.signal });
+            metrics.lastHttpStatus = response.status;
+            if (!response.ok) {
+              metrics.httpErrors++;
+              const error = new Error(`Terrain tile request failed (${response.status}): ${z}/${wrappedX}/${y}`);
+              error.status = response.status;
+              if (attempt < retryDelaysMs.length && (response.status === 429 || response.status >= 500)) {
+                lastError = error;
+                metrics.retries++;
+                await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]));
+                continue;
+              }
+              throw error;
+            }
+            lastError = null;
+            break;
+          } catch (error) {
+            lastError = error;
+            if (!error.status) {
+              metrics.networkErrors++;
+              error.failureKind = /timed out/i.test(error.message) ? 'timeout' : 'network-or-cors';
+            }
+            if (attempt >= retryDelaysMs.length ||
+                (error.status && error.status !== 429 && error.status < 500)) throw error;
+            metrics.retries++;
+            await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]));
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+        if (!response?.ok) throw lastError || new Error(`Terrain tile request failed: ${z}/${wrappedX}/${y}`);
+        metrics.downloadedTiles++;
+        if (cache) {
+          try {
+            await cache.put(url, response.clone());
+            writes++;
+            if (writes % 16 === 0) {
+              const keys = await cache.keys();
+              for (const key of keys.slice(0, Math.max(0, keys.length - maxCachedResponses))) {
+                await cache.delete(key);
+              }
+            }
+          } catch {
+            metrics.cacheErrors++;
           }
         }
       }
+      const raster = await decode(response);
+      metrics.decodedTiles++;
+      metrics.decodedSamples += raster.elevations.length;
+      metrics.lastError = null;
+      return { z, x: wrappedX, y, httpStatus: response.status, ...raster, bounds: tileBounds(z, wrappedX, y) };
+    } catch (error) {
+      metrics.failedTiles++;
+      metrics.lastFailureKind = error.failureKind || (error.status ? 'http' : 'decode');
+      metrics.lastError = error.message;
+      throw error;
     }
-    const raster = await decode(response);
-    return { z, x: wrappedX, y, ...raster, bounds: tileBounds(z, wrappedX, y) };
-  };
+  }
+  loadTerrariumTile.stats = () => ({ ...metrics, retryLimit: retryDelaysMs.length, requestTimeoutMs });
+  return loadTerrariumTile;
 }
 
 export class ElevationStreamer {
-  constructor({ loadTile, radius = 1, maxMemoryTiles = 48, onChange = () => {}, onError = () => {} }) {
+  constructor({ loadTile, radius = 1, maxMemoryTiles = 48, maxConcurrentLoads = 4, onChange = () => {}, onError = () => {} }) {
     if (typeof loadTile !== 'function') throw new TypeError('ElevationStreamer requires a tile loader');
     if (!Number.isInteger(radius) || radius < 0 || radius > 4) {
       throw new RangeError('Terrain streaming radius must be between 0 and 4 tiles');
     }
+    if (!Number.isInteger(maxConcurrentLoads) || maxConcurrentLoads < 1 || maxConcurrentLoads > 16) {
+      throw new RangeError('Terrain concurrent load limit must be between 1 and 16');
+    }
     this.loadTile = loadTile;
     this.radius = radius;
     this.maxMemoryTiles = maxMemoryTiles;
+    this.maxConcurrentLoads = maxConcurrentLoads;
+    this.activeLoads = 0;
+    this.loadQueue = [];
     this.onChange = onChange;
     this.onError = onError;
     this.tiles = new Map();
@@ -156,34 +243,62 @@ export class ElevationStreamer {
       }
     }
     this.desiredKeys = desired;
+    this.loadQueue = this.loadQueue.filter(item => {
+      if (desired.has(item.key)) return true;
+      this.pending.delete(item.key);
+      item.resolve(null);
+      return false;
+    });
     for (const key of desired) {
       if (this.tiles.has(key) || this.pending.has(key)) continue;
       const [z, x, y] = key.split('/').map(Number);
-      const request = this.loadTile(z, x, y).then(tile => {
-        if (!tile || tile.z !== z || tile.x !== x || tile.y !== y ||
+      let resolveRequest;
+      const request = new Promise(resolve => { resolveRequest = resolve; });
+      this.pending.set(key, request);
+      this.loadQueue.push({ z, x, y, key, request, resolve: resolveRequest });
+    }
+    this.#pumpLoads();
+    this.#activateLoadedArea();
+    this.#prune();
+    this.onChange(this.status());
+    return this.status();
+  }
+
+  #pumpLoads() {
+    while (this.activeLoads < this.maxConcurrentLoads && this.loadQueue.length) {
+      const item = this.loadQueue.shift();
+      if (!this.pending.has(item.key)) {
+        item.resolve(null);
+        continue;
+      }
+      this.activeLoads++;
+      Promise.resolve().then(() => this.loadTile(item.z, item.x, item.y)).then(tile => {
+        if (this.pending.get(item.key) !== item.request) return null;
+        if (!tile || tile.z !== item.z || tile.x !== item.x || tile.y !== item.y ||
             !(tile.elevations instanceof Float32Array) ||
             tile.elevations.length !== tile.width * tile.height) {
-          throw new TypeError(`Invalid elevation tile payload for ${key}`);
+          throw new TypeError(`Invalid elevation tile payload for ${item.key}`);
         }
-        this.tiles.set(key, tile);
-        this.pending.delete(key);
+        this.tiles.set(item.key, tile);
+        this.pending.delete(item.key);
         this.#reconcileEdges();
         this.#activateLoadedArea();
         this.#prune();
         this.onChange(this.status());
         return tile;
       }).catch(error => {
-        this.pending.delete(key);
-        this.onError(error, key);
+        if (this.pending.get(item.key) !== item.request) return null;
+        this.pending.delete(item.key);
+        this.onError(error, item.key);
         this.onChange(this.status());
         return null;
+      }).then(tile => {
+        item.resolve(tile);
+      }).finally(() => {
+        this.activeLoads--;
+        this.#pumpLoads();
       });
-      this.pending.set(key, request);
     }
-    this.#activateLoadedArea();
-    this.#prune();
-    this.onChange(this.status());
-    return this.status();
   }
 
   #activateLoadedArea() {

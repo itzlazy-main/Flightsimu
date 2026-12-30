@@ -305,6 +305,8 @@ export class GlobalWorld {
     this.lastPosition = null;
     this.tileError = null;
     const source = loadTile || createTerrariumTileLoader();
+    this.tileLoader = source;
+    this.fixtureMode = false;
     this.streamer = new ElevationStreamer({
       loadTile: source,
       radius: 1,
@@ -509,6 +511,9 @@ export class GlobalWorld {
     return {
       ...this.streamer.status(),
       tileError: this.tileError,
+      fixtureMode: this.fixtureMode,
+      terrainMeshesGenerated: this.terrainMeshes.size,
+      terrainData: this.tileLoader.stats?.() || null,
       airportAreas: [...this.airportMeshes.values()].reduce((count, group) =>
         count + group.children.reduce((sum, child) => sum + (child.userData.featureCount || 0), 0), 0),
       airportAreaErrors: this.airportFeatureErrors.size

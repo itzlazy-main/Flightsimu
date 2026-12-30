@@ -2,6 +2,23 @@ export const OPENSTREETMAP_ATTRIBUTION = '© OpenStreetMap contributors (ODbL)';
 export const OVERPASS_ENDPOINT = 'https://overpass-api.de/api/interpreter';
 const CACHE_NAME = 'skybound-osm-airport-areas-v1';
 const MAX_CACHED_AIRPORTS = 64;
+const RETRY_DELAYS_MS = [700];
+const metrics = {
+  provider: OVERPASS_ENDPOINT,
+  networkRequests: 0,
+  retries: 0,
+  httpErrors: 0,
+  networkErrors: 0,
+  downloadedResponses: 0,
+  receivedFeatures: 0,
+  cacheHits: 0,
+  cacheMisses: 0,
+  cacheErrors: 0,
+  failures: 0,
+  lastHttpStatus: null,
+  lastFailureKind: null,
+  lastError: null
+};
 const FEATURE_QUERY = [
   'way(around:4500,{lat},{lon})["aeroway"~"^(terminal|hangar|tower|apron|taxiway)$"]',
   'way(around:4500,{lat},{lon})["building"]',
@@ -65,7 +82,8 @@ export async function loadAirportFeatures(airport, {
   fetchImpl = globalThis.fetch?.bind(globalThis),
   cacheStorage = globalThis.caches,
   endpoint = OVERPASS_ENDPOINT,
-  timeoutMs = 20_000
+  timeoutMs = 20_000,
+  retryDelaysMs = RETRY_DELAYS_MS
 } = {}) {
   if (!airport || !Number.isFinite(airport.lat) || !Number.isFinite(airport.lon)) {
     throw new TypeError('OpenStreetMap airport query requires a real airport coordinate');
@@ -73,22 +91,74 @@ export async function loadAirportFeatures(airport, {
   if (!fetchImpl) throw new Error('Fetch is unavailable; OpenStreetMap airport areas cannot be loaded');
   const query = `[out:json][timeout:18];(${FEATURE_QUERY.replaceAll('{lat}', String(airport.lat)).replaceAll('{lon}', String(airport.lon))};);out tags geom;`;
   const url = `${endpoint}?data=${encodeURIComponent(query)}`;
-  const cache = cacheStorage?.open ? await cacheStorage.open(CACHE_NAME) : null;
-  let response = cache ? await cache.match(url) : null;
-  if (!response) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(new Error('OpenStreetMap airport query timed out')), timeoutMs);
+  try {
+    let cache = null, response = null;
     try {
-      response = await fetchImpl(url, { mode: 'cors', signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
+      cache = cacheStorage?.open ? await cacheStorage.open(CACHE_NAME) : null;
+      response = cache ? await cache.match(url) : null;
+    } catch {
+      metrics.cacheErrors++;
     }
-    if (!response.ok) throw new Error(`OpenStreetMap query failed for ${airport.icao} (${response.status})`);
-    if (cache) {
-      await cache.put(url, response.clone());
-      const keys = await cache.keys();
-      for (const key of keys.slice(0, Math.max(0, keys.length - MAX_CACHED_AIRPORTS))) await cache.delete(key);
+    if (response) {
+      metrics.cacheHits++;
+    } else {
+      metrics.cacheMisses++;
+      for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(new Error(`OpenStreetMap airport query timed out after ${timeoutMs} ms`)), timeoutMs);
+        metrics.networkRequests++;
+        try {
+          response = await fetchImpl(url, { mode: 'cors', signal: controller.signal });
+          metrics.lastHttpStatus = response.status;
+          if (!response.ok) {
+            metrics.httpErrors++;
+            const error = new Error(`OpenStreetMap query failed for ${airport.icao} (${response.status})`);
+            error.status = response.status;
+            if (attempt < retryDelaysMs.length && (response.status === 429 || response.status >= 500)) {
+              metrics.retries++;
+              await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]));
+              continue;
+            }
+            throw error;
+          }
+          break;
+        } catch (error) {
+          if (!error.status) {
+            metrics.networkErrors++;
+            error.failureKind = /timed out/i.test(error.message) ? 'timeout' : 'network-or-cors';
+          }
+          if (attempt >= retryDelaysMs.length ||
+              (error.status && error.status !== 429 && error.status < 500)) throw error;
+          metrics.retries++;
+          await new Promise(resolve => setTimeout(resolve, retryDelaysMs[attempt]));
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      if (!response?.ok) throw new Error(`OpenStreetMap query returned no successful response for ${airport.icao}`);
+      metrics.downloadedResponses++;
+      if (cache) {
+        try {
+          await cache.put(url, response.clone());
+          const keys = await cache.keys();
+          for (const key of keys.slice(0, Math.max(0, keys.length - MAX_CACHED_AIRPORTS))) await cache.delete(key);
+        } catch {
+          metrics.cacheErrors++;
+        }
+      }
     }
+    const features = parseAirportFeatures(await response.json());
+    metrics.receivedFeatures += features.length;
+    metrics.lastError = null;
+    return features;
+  } catch (error) {
+    metrics.failures++;
+    metrics.lastFailureKind = error.failureKind || (error.status ? 'http' : 'parse');
+    metrics.lastError = error.message;
+    throw error;
   }
-  return parseAirportFeatures(await response.json());
+}
+
+export function openStreetMapStats() {
+  return { ...metrics, retryLimit: RETRY_DELAYS_MS.length };
 }
