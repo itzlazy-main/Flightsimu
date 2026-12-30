@@ -62,7 +62,16 @@ namespace Skybound.Flight
         public float LeftEngineN1 => leftEngineN1;
         public float RightEngineN1 => rightEngineN1;
         public float FlapPosition => flapPosition;
-        public Rigidbody Body => rb;\n\n        public void SetSpawnPose(Vector3 position, Quaternion rotation)\n        {\n            spawnPosition = position;\n            spawnRotation = rotation;\n            rb.linearVelocity = Vector3.zero;\n            rb.angularVelocity = Vector3.zero;\n            transform.SetPositionAndRotation(position, rotation);\n        }
+        public Rigidbody Body => rb;
+
+        public void SetSpawnPose(Vector3 position, Quaternion rotation)
+        {
+            spawnPosition = position;
+            spawnRotation = rotation;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            transform.SetPositionAndRotation(position, rotation);
+        }
 
         private void Awake()
         {
