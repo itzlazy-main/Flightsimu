@@ -69,7 +69,12 @@ jobs:
             if (errors.length) throw new Error('Browser errors: ' + errors.join(' | '));
             const flightChecks = await page.evaluate(() => window.__OPEN_GAME_TEST__.flightChecks());
             console.log('FLIGHT CHECKS:', JSON.stringify(flightChecks));
-            console.log('PASS: menu, aircraft selection, flight start, HUD and flight-dynamics diagnostics');
+            if (flightChecks.departure.ground || flightChecks.departure.height < 10) throw new Error('Aircraft failed takeoff/rotation diagnostic');
+            if (!flightChecks.capture.ap || flightChecks.capture.reason || Math.abs(flightChecks.capture.altitude - 5500) > 300) throw new Error('Autopilot altitude capture failed: ' + JSON.stringify(flightChecks.capture));
+            const headingError = Math.abs(((flightChecks.capture.heading - 120 + 540) % 360) - 180);
+            if (headingError > 12) throw new Error('Autopilot heading capture failed: ' + JSON.stringify(flightChecks.capture));
+            if (!flightChecks.controlsAfterRelease.bankSettled) throw new Error('Sidestick did not return aircraft toward wings-level');
+            console.log('PASS: mobile sidestick, takeoff, stable release, autopilot heading and altitude capture');
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
           JS
