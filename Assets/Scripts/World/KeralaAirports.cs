@@ -7,7 +7,14 @@ namespace Skybound.World
         public enum AirportId { Kochi, Kozhikode, Thiruvananthapuram }
         public AirportId selected = AirportId.Kochi;
         public Transform aircraft;
-        private readonly string[] names = { "Cochin International (VOCI)", "Calicut International (VOCL)", "Thiruvananthapuram International (VOTV)" };
+
+        private static readonly string[] names =
+        {
+            "Cochin International (VOCI)",
+            "Calicut International (VOCL)",
+            "Thiruvananthapuram International (VOTV)"
+        };
+
         // Approximate regional projection from published airport coordinates; local origin 10N, 76E.
         private static readonly Vector3[] positions =
         {
@@ -17,7 +24,11 @@ namespace Skybound.World
         };
         private static readonly float[] headings = { 270f, 100f, 140f };
 
-        private void Start() { BuildAirport(0); BuildAirport(1); BuildAirport(2); }
+        private void Start()
+        {
+            for (int i = 0; i < names.Length; i++) BuildAirport(i);
+        }
+
         private void Update()
         {
             if (Input.GetKeyDown(KeyCode.Alpha1)) Select(AirportId.Kochi);
@@ -29,10 +40,25 @@ namespace Skybound.World
         {
             selected = id;
             if (aircraft == null) return;
-            int index = (int)id;
-            aircraft.SetPositionAndRotation(positions[index] + Vector3.up * 12f, Quaternion.Euler(0f, headings[index], 0f));
-            Rigidbody rb = aircraft.GetComponent<Rigidbody>();
-            if (rb != null) { rb.velocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+
+            int index = Mathf.Clamp((int)id, 0, positions.Length - 1);
+            Vector3 spawn = positions[index] + Vector3.up * 1.8f;
+            Quaternion heading = Quaternion.Euler(0f, headings[index], 0f);
+            Skybound.Flight.FlightModel model = aircraft.GetComponent<Skybound.Flight.FlightModel>();
+            if (model != null)
+            {
+                model.SetSpawnPose(spawn, heading);
+            }
+            else
+            {
+                aircraft.SetPositionAndRotation(spawn, heading);
+                Rigidbody body = aircraft.GetComponent<Rigidbody>();
+                if (body != null)
+                {
+                    body.linearVelocity = Vector3.zero;
+                    body.angularVelocity = Vector3.zero;
+                }
+            }
         }
 
         private void BuildAirport(int index)
@@ -47,9 +73,10 @@ namespace Skybound.World
             Create(airport.transform, "Apron", new Vector3(85f, 0.09f, -420f), new Vector3(260f, 0.15f, 320f), new Color(0.24f, 0.25f, 0.26f));
             Create(airport.transform, "Runway threshold north", new Vector3(0f, 0.24f, 1540f), new Vector3(32f, 0.06f, 4f), Color.white);
             Create(airport.transform, "Runway threshold south", new Vector3(0f, 0.24f, -1540f), new Vector3(32f, 0.06f, 4f), Color.white);
-            for (int lights = 0; lights < 16; lights++)
+
+            for (int i = 0; i < 16; i++)
             {
-                float z = -1450f + lights * 190f;
+                float z = -1450f + i * 190f;
                 Create(airport.transform, "Runway edge light L", new Vector3(-25f, 0.35f, z), new Vector3(0.8f, 0.5f, 0.8f), new Color(0.3f, 0.8f, 1f));
                 Create(airport.transform, "Runway edge light R", new Vector3(25f, 0.35f, z), new Vector3(0.8f, 0.5f, 0.8f), new Color(0.3f, 0.8f, 1f));
             }
@@ -61,17 +88,19 @@ namespace Skybound.World
         private static void Create(Transform parent, string label, Vector3 pos, Vector3 scale, Color color)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = label; go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos; go.transform.localScale = scale;
+            go.name = label;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localScale = scale;
             Renderer renderer = go.GetComponent<Renderer>();
             Shader shader = Shader.Find("Standard");
-            renderer.material = new Material(shader) { color = color };
+            if (shader != null) renderer.material = new Material(shader) { color = color };
         }
 
         private void OnGUI()
         {
             GUI.Box(new Rect(Screen.width - 290, 15, 270, 105), "AIRPORT SELECT");
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < names.Length; i++)
                 if (GUI.Button(new Rect(Screen.width - 275, 42 + i * 24, 240, 22), names[i] + "  [" + (i + 1) + "]"))
                     Select((AirportId)i);
         }
