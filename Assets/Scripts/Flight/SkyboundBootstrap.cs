@@ -81,7 +81,7 @@ namespace Skybound.Flight
             if (collider != null) Destroy(collider);
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (aircraft != null && aircraft.GetComponent<FlightControls>().viewTogglePressed && chaseCamera != null)
                 chaseCamera.ToggleView();
