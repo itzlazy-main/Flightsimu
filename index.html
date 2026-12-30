@@ -4437,7 +4437,7 @@ function addAircraftDetail(index){
  root.children[0].visible=false;
  const fg=new T.BufferGeometry(),fp=[],fi=[],segments=36;
  for(let r=0;r<sections.length;r++){const [z,rx,ry,cy]=sections[r];for(let j=0;j<segments;j++){const ang=j/segments*Math.PI*2;fp.push(Math.sin(ang)*rx,cy+Math.cos(ang)*ry,z)}}
- for(let r=0;r<sections.length-1;r++)for(let j=0;j<segments;j++){const a=r*segments+j,b=r*segments+(j+1)%segments,c=(r+1)*segments+(j+1)%segments,d=(r+1)*segments+j;fi.push(a,b,d,b,c,d)}
+ for(let r=0;r<sections.length-1;r++)for(let j=0;j<segments;j++){const topOpening=r<(index===4?4:3)&&(j<=4||j>=segments-4);if(topOpening)continue;const a=r*segments+j,b=r*segments+(j+1)%segments,c=(r+1)*segments+(j+1)%segments,d=(r+1)*segments+j;fi.push(a,b,d,b,c,d)}
  fg.setAttribute('position',new T.Float32BufferAttribute(fp,3));fg.setIndex(fi);fg.computeVertexNormals();
  const fuselagePaint=[0xf0f4f7,0xe9eef2,0xe8edf0,0xe4eaf0,0x53616d][index];
  const fuselageMesh=mesh(root,fg,new T.MeshPhysicalMaterial({color:fuselagePaint,metalness:index===4?.34:.12,roughness:.34,clearcoat:.48,clearcoatRoughness:.22,side:T.DoubleSide}));
@@ -4497,8 +4497,62 @@ function addAircraftDetail(index){
   beam(root,0x8ca6b8,V(.56,1.15,-13.0),V(0,1.56,-15.6),.045);
   box(root,0x172431,0,.12,-11.4,.38,.72,1.2);
  }
+ // Replace the sealed nose roof with a glazed, aircraft-specific windscreen.
+ const cabin=v.cabin,panelZ=[-13.55,-13.65,-6.25,-13.25,-13.45][index];
+ const canopyMat=new T.MeshPhysicalMaterial({color:index===4?0x7fc9df:0x91cce0,metalness:.12,roughness:.09,transparent:true,opacity:.34,clearcoat:1,clearcoatRoughness:.04,side:T.DoubleSide,depthWrite:false});
+ const wind=index===2?{z0:-7.78,z1:-6.28,y0:.54,y1:1.02,w0:.40,w1:.56}:index===3?{z0:-13.55,z1:-11.28,y0:.48,y1:1.08,w0:.55,w1:.76}:index===4?{z0:-15.15,z1:-10.55,y0:.92,y1:1.38,w0:.52,w1:.69}:{z0:index===0?-15.05:-14.82,z1:index===0?-13.42:-13.30,y0:.43,y1:1.12,w0:.48,w1:.76};
+ poly(root,canopyMat,[[-wind.w0,wind.y0,wind.z0],[wind.w0,wind.y0,wind.z0],[wind.w1,wind.y1,wind.z1],[-wind.w1,wind.y1,wind.z1]]);
+ for(const side of [-1,1])beam(root,frame,V(side*wind.w0,wind.y0,wind.z0),V(side*wind.w1,wind.y1,wind.z1),.045);
+ beam(root,frame,V(0,wind.y0,wind.z0-.015),V(0,wind.y1,wind.z1+.015),index===4?.035:.045);
+ // Distinctive exterior fittings and wingtip lights.
+ const wingTip=[14.8,15.2,5.4,12.2,9.2][index],wingZ=[3.5,3.0,1.8,4.0,5.5][index];
+ if(index===0||index===1){
+  for(const side of [-1,1]){
+   foil(root,[[side*(wingTip-.22),-.02,wingZ,.045],[side*wingTip,1.18,wingZ+.65,.035],[side*(wingTip+.12),1.18,wingZ+1.02,.025],[side*(wingTip-.08),-.02,wingZ+.35,.045]],index===0?0x243d55:0x344b61);
+   ball(root,side<0?0xff4545:0x4dff9b,side*wingTip,.16,wingZ+.18,.11,.11,.16);
+  }
+ }else for(const side of [-1,1])ball(root,side<0?0xff4545:0x4dff9b,side*wingTip,.04,wingZ,.10,.10,.14);
+ for(let z of index===2?[-2.8,1.1,4.4]:[-5.5,0,5.8,9.2])ball(root,0x273847,0,index===4?1.03:1.28,z,.045,.035,.11);
+ // High-detail glass cockpit: live-looking multifunction displays and physical controls.
+ const screenTex=(label,accent)=>tex(256,144,(g,w,h)=>{
+  g.fillStyle='#03101a';g.fillRect(0,0,w,h);g.strokeStyle='#174257';g.lineWidth=2;
+  for(let x=12;x<w;x+=24){g.beginPath();g.moveTo(x,8);g.lineTo(x,h-8);g.stroke()}
+  for(let y=12;y<h;y+=22){g.beginPath();g.moveTo(8,y);g.lineTo(w-8,y);g.stroke()}
+  g.fillStyle=accent;g.font='bold 18px monospace';g.fillText(label,13,24);
+  g.strokeStyle=accent;g.lineWidth=3;g.beginPath();g.moveTo(18,105);g.lineTo(55,81);g.lineTo(88,91);g.lineTo(122,48);g.lineTo(160,62);g.lineTo(205,37);g.stroke();
+  g.fillStyle='#b5e9f4';g.font='bold 12px monospace';g.fillText('SPD  142',13,133);g.fillText('ALT  08500',145,133);
+ });
+ const screenCount=index===2?2:index===3?4:index===4?3:4,screenW=index===2?.30:index===4?.32:.39;
+ for(let k=0;k<screenCount;k++){
+  const x=(k-(screenCount-1)/2)*(index===2?.37:index===4?.39:.51),y=index===4?-.24:-.27,z=panelZ-.425;
+  box(cabin,0x40515f,x,y+.015,panelZ-.39,screenW+.07,.32,.09);
+  flat(cabin,new T.MeshBasicMaterial({map:screenTex(index===4?['HUD','RWR','TAC'][k]:['PFD','ND','ECAM','SYS'][k]||'PFD',index===4?'#4ee6ee':'#55d9ff')}),x,y,z,screenW,.245);
+  for(let q=0;q<3;q++)box(cabin,0x8798a4,x+(q-1)*.105,-.49,panelZ-.40,.045,.045,.055);
+ }
+ box(cabin,0x172532,index===4?.48:.52,-.61,panelZ+.48,.55,.20,1.45);
+ for(let k=0;k<(index===2?1:2);k++){
+  const x=(index===4?.48:.52)+(k?1:-1)*.16;
+  beam(cabin,0x9baab4,V(x,-.49,panelZ+.12),V(x,-.16,panelZ+.03),.035);
+  ball(cabin,0x263b4b,x,-.14,panelZ+.02,.075,.075,.08);
+ }
+ for(let side of [-1,1]){
+  box(cabin,0x263746,side*.91,-.48,panelZ+.15,.18,.34,1.55);
+  for(let k=0;k<5;k++)box(cabin,k%2?0x37a6b9:0x9aa9b5,side*.91,-.31,panelZ-.38+k*.18,.09,.035,.07);
+ }
+ if(index!==4){
+  beam(cabin,0x647887,V(0,-.64,panelZ+.68),V(0,-.10,panelZ+.54),.06);
+  beam(cabin,0x9aaab4,V(-.34,-.10,panelZ+.54),V(.34,-.10,panelZ+.54),.055);
+  for(let side of [-1,1])box(cabin,0x1b2a37,side*.35,-.10,panelZ+.54,.12,.13,.18);
+ }else{
+  beam(cabin,0x8da0ac,V(.48,-.64,panelZ+.55),V(.48,-.12,panelZ+.5),.045);
+  ball(cabin,0x1a2c39,.48,-.08,panelZ+.49,.12,.08,.12);
+ }
+ box(cabin,0x1c2c3a,0,1.34,panelZ+.82,index===4?.92:1.5,.12,.78);
+ for(let k=0;k<8;k++){let x=(k-3.5)*(index===4?.095:.15);box(cabin,k%2?0x36a6b8:0xb1c0c9,x,1.43,panelZ+.65,.055,.035,.09)}
+ box(cabin,0x1b2a37,0,-.86,panelZ+2.05,.78,.12,.78);
+ box(cabin,0x273a49,0,-.40,panelZ+2.37,.92,.85,.20);
+ for(let side of [-1,1])beam(cabin,0x71818c,V(side*.31,-.72,panelZ+1.95),V(side*.31,.02,panelZ+2.25),.035);
 }
-aircraftProfiles.forEach((p,i)=>makeAircraftVisual(p,i));
 aircraftProfiles.forEach((p,i)=>addAircraftDetail(i));
 function selectAircraftVisual(a){const idx=aircraftProfiles.indexOf(a.profile);craft.visible=idx<0;aircraftVisuals.forEach((v,i)=>{if(v)v.root.visible=i===idx});}
 selectAircraftVisual({profile:aircraftProfiles[0]});
