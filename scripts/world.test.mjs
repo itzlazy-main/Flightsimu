@@ -119,6 +119,24 @@ test('terrain LOD becomes coarser with aircraft altitude', () => {
   assert.equal(terrainZoomForAltitude(40_000), 8);
 });
 
+test('terrain activation never retains tiles outside the new desired ring', async () => {
+  const streamer = new ElevationStreamer({
+    radius: 0,
+    loadTile: async (z, x, y) => makeTile(z, x, y, z)
+  });
+  streamer.update(10, 76, 500);
+  await Promise.all([...streamer.pending.values()]);
+  const oldKey = streamer.status().center && `${streamer.status().zoom}/${streamer.status().center.x}/${streamer.status().center.y}`;
+  assert.ok(oldKey);
+  streamer.update(35, 139, 500);
+  await Promise.all([...streamer.pending.values()]);
+  const status = streamer.status();
+  assert.equal(status.desired, 1);
+  assert.equal(status.active, 1);
+  assert.equal([...streamer.activeKeys][0], `${status.zoom}/${status.center.x}/${status.center.y}`);
+  assert.ok(!streamer.activeKeys.has(oldKey));
+});
+
 test('airport runway meshes use real endpoints and runway-aligned headings', () => {
   const voci = airport('VOCI');
   const runway = voci.runways[0];

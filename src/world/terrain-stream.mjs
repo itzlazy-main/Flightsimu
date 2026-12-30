@@ -171,7 +171,7 @@ export class ElevationStreamer {
     const centerLoaded = this.tiles.has(this.center?.key);
     const complete = [...this.desiredKeys].every(key => this.tiles.has(key));
     if (complete) this.activeKeys = new Set(this.desiredKeys);
-    else if (centerLoaded && !this.activeKeys.size) {
+    else if (centerLoaded) {
       this.activeKeys = new Set([...this.desiredKeys].filter(key => this.tiles.has(key)));
     }
   }

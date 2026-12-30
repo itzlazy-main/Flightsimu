@@ -313,8 +313,8 @@ export class GlobalWorld {
       } else if (mesh.userData.tileRevision !== (tile.revision || 0)) {
         const replacement = buildTerrainMesh(this.THREE, tile);
         mesh.geometry.dispose();
-        replacement.material.dispose();
         mesh.geometry = replacement.geometry;
+        replacement.material.dispose();
         mesh.userData.tileRevision = tile.revision || 0;
       }
       const center = terrainTileCenter(tile);
