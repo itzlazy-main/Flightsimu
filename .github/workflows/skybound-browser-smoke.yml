@@ -1,0 +1,62 @@
+name: SKYBOUND browser smoke test
+on:
+  push:
+    branches: [skybound-browser-v2]
+    paths:
+      - 'index.html'
+      - '.github/workflows/skybound-browser-smoke.yml'
+  workflow_dispatch:
+jobs:
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extract and syntax-check simulator JavaScript
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path('index.html').read_text()
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>', html, re.I)
+          if not scripts:
+              raise SystemExit('No inline simulator script found')
+          Path('/tmp/skybound.js').write_text(scripts[-1])
+          required = ['Airbus A320', 'Boeing 737-800', 'Cessna 172', 'ATR 72-600', 'F-16 Fighting Falcon']
+          missing = [name for name in required if name not in html]
+          if missing:
+              raise SystemExit('Missing aircraft options: ' + ', '.join(missing))
+          print('Aircraft options present:', ', '.join(required))
+          PY
+          node --check /tmp/skybound.js
+      - name: Install browser test runtime
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run simulator in Chromium
+        run: |
+          python3 -m http.server 4173 >/tmp/skybound-server.log 2>&1 &
+          node --input-type=commonjs <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader','--disable-dev-shm-usage']});
+            const page = await browser.newPage({viewport:{width:1365,height:768}});
+            const errors = [];
+            page.on('pageerror', e => errors.push(e.message));
+            page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+            await page.goto('http://127.0.0.1:4173', {waitUntil:'domcontentloaded'});
+            await page.waitForTimeout(5000);
+            if (!(await page.locator('#pick0').isVisible())) throw new Error('Flight setup did not render');
+            await page.locator('#pick0').click();
+            await page.locator('#opt2').click();
+            if (!(await page.locator('#pick0').innerText()).includes('Cessna 172')) throw new Error('Aircraft selection did not update');
+            await page.locator('#start').click();
+            await page.waitForTimeout(1500);
+            if (!(await page.locator('#hud').isVisible())) throw new Error('Flight HUD did not start');
+            if (errors.length) throw new Error('Browser errors: ' + errors.join(' | '));
+            console.log('PASS: menu, aircraft selection, flight start and HUD');
+            await browser.close();
+          })().catch(e => { console.error(e); process.exit(1); });
+          JS
