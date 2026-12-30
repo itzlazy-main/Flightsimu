@@ -4572,27 +4572,39 @@ let trim=(9.81/Math.max(.85,q*Math.max(.48,Math.cos(a.bank)))-.28-.78*a.flap)/5.
 let authority=cl(v/65,.13,1),turnCmd,pitchCmd;
 if(a.ground){
   turnCmd=-a.bank*4.8*a.profile.roll;
-  const rotateGate=a.profile.rotate*.514*.82;pitchCmd=a.gs<rotateGate?-a.pitch*2.4:pitchIn*.196*cl((a.ias-a.profile.rotate*.86)/(a.profile.rotate*.18))-(pitchIn<=.01?a.pitch*1.35:0);
+  const rotateGate=a.profile.rotate*.514*.82;
+  pitchCmd=a.gs<rotateGate?-a.pitch*2.4:pitchIn*.196*cl((a.ias-a.profile.rotate*.86)/(a.profile.rotate*.18))-(pitchIn<=.01?a.pitch*1.35:0);
   if(a.td)pitchCmd-=.037;
 }else{
-  // Stick commands an attitude, not a permanent roll/pitch rate. Releasing it
-  // commands wings level and a trimmed pitch attitude instead of endless rotation.
-  // Smooth attitude-command law: moderate bank targets and capped roll rate
-  // prevent a quick touch input from throwing the aircraft into a steep turn.
-  let targetBank=rollIn*a.profile.bank;
-  let bankError=targetBank-a.bank;
-  turnCmd=cl(bankError*(a.profile.fighter?2.25:1.45)*a.profile.roll-a.br*(a.profile.fighter?.30:.42),a.profile.fighter?-.42:-.22,a.profile.fighter?.42:.22);
-  let flightPath=Math.atan2(a.vy,Math.max(25,Math.hypot(a.vx,a.vz)));
-  let targetPitch=cl(flightPath+trim+pitchIn*a.profile.pitch*(a.profile.fighter?1.65:1),a.profile.fighter?-.30:-.13,a.profile.fighter?.48:.25);
-  pitchCmd=cl((targetPitch-a.pitch)*(a.profile.fighter?2.65:1.7)-a.pr*(a.profile.fighter?.32:.48),a.profile.fighter?-.34:-.16,a.profile.fighter?.34:.16);
-  if(a.profile.fighter){turnCmd=cl(rollIn*1.25-a.br*.9,-.65,.65);pitchCmd=cl(pitchIn*.85-a.pr*.8,-.55,.55)}
-  if(a.ap&&a.hdg){let diff=wrap((a.tgtH-90)*D-a.psi),apBank=cl(diff*.65,-.30,.30);turnCmd=cl((apBank-a.bank)*1.55-a.br*.5,-.22,.22)}
-  if(autoPitch){let diff=a.tgtA/FT-(a.y+9),target=cl(diff*.13-a.vy*.72,-7.5,Math.min(a.profile.climb,Math.max(1.5,(a.ias-a.profile.rotate*.65)*.06)));targetPitch=cl(trim+Math.asin(cl(target/Math.max(45,v),-.23,.23))+.005*(target-a.vy),-.13,.25);pitchCmd=cl((targetPitch-a.pitch)*1.55-a.pr*.5,-.14,.14)}
-  pitchCmd-=cl((alpha-critical+.012)*.65,0,.10);
-  if(a.ias<65&&a.pitch>flightPath+.18)pitchCmd-=.035;
-  if(a.profile.fighter){const gLoad=1+Math.abs(a.br)*v/9.81;if(gLoad>8)pitchCmd*=cl(1-(gLoad-8)*.28,.12,1);if(alpha>critical-.025)pitchCmd=Math.min(pitchCmd,-.035);}
-  if(a.pitch>.41&&pitchCmd>0)pitchCmd=0;
-  if(a.pitch<-.66&&pitchCmd<0)pitchCmd=0;
+  // Rebuilt flight-control law: the stick commands a bounded bank attitude
+  // and a damped pitch rate. Neutral roll always returns gently to wings-level;
+  // neutral pitch arrests rotation instead of continuing to pitch away.
+  const maxBank=a.profile.bank*(a.profile.fighter?1.35:1);
+  const maxRollRate=a.profile.fighter?.68:.46*cl(a.profile.roll,.8,1.25);
+  const targetBank=rollIn*maxBank;
+  turnCmd=cl((targetBank-a.bank)*2.05-a.br*1.35,-maxRollRate,maxRollRate);
+  const maxPitchRate=a.profile.fighter?.58:.34*cl(a.profile.pitch/.16,.8,1.35);
+  pitchCmd=cl(pitchIn*maxPitchRate-a.pr*.82,-.34,.34);
+  const flightPath=Math.atan2(a.vy,Math.max(25,Math.hypot(a.vx,a.vz)));
+  if(a.ap&&a.hdg){
+    const diff=wrap((a.tgtH-90)*D-a.psi);
+    const apBank=cl(diff*.52,-.30,.30);
+    turnCmd=cl((apBank-a.bank)*2.0-a.br*1.25,-.34,.34);
+  }
+  if(autoPitch){
+    const diff=a.tgtA/FT-(a.y+9);
+    const targetVS=cl(diff*.13-a.vy*.72,-7.5,Math.min(a.profile.climb,Math.max(1.5,(a.ias-a.profile.rotate*.65)*.06)));
+    const targetPitch=cl(trim+Math.asin(cl(targetVS/Math.max(45,v),-.20,.20))+.005*(targetVS-a.vy),-.13,.25);
+    pitchCmd=cl((targetPitch-a.pitch)*1.8-a.pr*.85,-.25,.25);
+  }
+  // Progressive stall protection: unload the wing before the AoA limit is exceeded.
+  pitchCmd-=cl((alpha-critical+.008)*.82,0,.16);
+  if(a.profile.fighter){
+    const gLoad=1+Math.abs(a.br)*v/9.81;
+    if(gLoad>8)pitchCmd*=cl(1-(gLoad-8)*.28,.12,1);
+  }
+  if(a.pitch>.48&&pitchCmd>0)pitchCmd=0;
+  if(a.pitch<-.70&&pitchCmd<0)pitchCmd=0;
 }
 a.pr+=((pitchCmd*authority-a.pr)*5.4+gust*.003)*dt;
 a.br+=((turnCmd*authority-a.br)*5.6+gust*.006)*dt;
