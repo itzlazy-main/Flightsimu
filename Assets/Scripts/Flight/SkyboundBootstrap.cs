@@ -118,11 +118,21 @@ namespace Skybound.Flight
             {
                 GUI.Box(new Rect(15, 48, 260, 178), "PRIMARY FLIGHT DISPLAY");
                 GUI.Label(new Rect(28, 75, 240, 145),
-                    $"IAS  <b>{aircraft.IASKnots:000}</b> kt\nALT  <b>{aircraft.AltitudeMeters:00000}</b> m\nMACH  {aircraft.Mach:0.000}\nAOA  {aircraft.AoADegrees:0.0}°\nSIDESLIP  {aircraft.SideslipDegrees:0.0}°\nLOAD  {aircraft.LoadFactor:0.00} G\nV/S  {aircraft.VerticalSpeed:0} ft/min\nGEAR  {(aircraft.GearDown ? "DOWN" : "UP")}", hudStyle);
+                    $"IAS  <b>{aircraft.IASKnots:000}</b> kt
+ALT  <b>{aircraft.AltitudeMeters:00000}</b> m
+MACH  {aircraft.Mach:0.000}
+AOA  {aircraft.AoADegrees:0.0}°
+SIDESLIP  {aircraft.SideslipDegrees:0.0}°
+LOAD  {aircraft.LoadFactor:0.00} G
+V/S  {aircraft.VerticalSpeed:0} ft/min
+GEAR  {(aircraft.GearDown ? "DOWN" : "UP")}", hudStyle);
             }
             GUI.Box(new Rect(Screen.width - 290, 130, 270, 110), "AIRPORT / ROUTE");
             GUI.Label(new Rect(Screen.width - 275, 155, 245, 80),
-                "1  Kochi  /  VOCI\n2  Kozhikode  /  VOCL\n3  Trivandrum  /  VOTV\nSelect airport buttons above", smallStyle);
+                "1  Kochi  /  VOCI
+2  Kozhikode  /  VOCL
+3  Trivandrum  /  VOTV
+Select airport buttons above", smallStyle);
             if (GUI.Button(new Rect(Screen.width - 150, Screen.height - 52, 130, 34), chaseCamera != null && chaseCamera.cockpitView ? "CHASE VIEW" : "COCKPIT VIEW") && chaseCamera != null) chaseCamera.ToggleView();
             GUI.Label(new Rect(18, Screen.height - 54, 900, 42),
                 "W/S PITCH   A/D ROLL   Q/E RUDDER   SHIFT/CTRL THROTTLE   G GEAR   SPACE BRAKES   R RESET   JOYSTICK + TOUCH SUPPORTED", smallStyle);
