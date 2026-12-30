@@ -71,7 +71,17 @@ namespace Skybound.Flight
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             transform.SetPositionAndRotation(position, rotation);
-            if (gear != null) gear.ResetContactState();
+            elevator = aileron = rudder = 0f;
+            actualThrottle = controls != null ? controls.throttle : 0.35f;
+            flapPosition = 0f;
+            gearDown = true;
+            if (controls != null) controls.flaps = 0f;
+            if (gear != null)
+            {
+                gear.gearDown = true;
+                gear.brakes = false;
+                gear.ResetContactState();
+            }
         }
 
         private void Awake()
