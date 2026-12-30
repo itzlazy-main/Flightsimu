@@ -14,7 +14,7 @@ namespace Skybound.Flight
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void CreateIfMissing()
         {
-            if (FindObjectOfType<SkyboundBootstrap>() == null)
+            if (FindFirstObjectByType<SkyboundBootstrap>() == null)
                 new GameObject("SKYBOUND Runtime Bootstrap").AddComponent<SkyboundBootstrap>();
         }
 
