@@ -4822,7 +4822,7 @@ function makeGroundServiceVehicle(kind,x,z,rotation=0){
  const root=group(airport,x,.18,z);root.name='SKYBOUND '+kind;root.rotation.y=rotation;
  const amber=0xf2ad28,amber2=0xffc64a,whiteBody=0xe8edf0,blue=0x19384d,glass=0x102b3d,dark=0x202a33,metal=0x9ba9b1,rubber=0x151a20;
  const part=(color,px,py,pz,w,h,l,rx=0)=>{const m=box(root,color,px,py,pz,w,h,l);m.rotation.x=rx;m.castShadow=true;m.receiveShadow=true;return m};
- const wheel=(wx,wz,r=.38)=>{const m=cylinder(root,rubber,wx,.43,wz,r,.24,18);m.rotation.z=Math.PI/2;m.castShadow=true;const hub=cylinder(root,metal,wx*1.02,.43,wz,r*.43,.255,16);hub.rotation.z=Math.PI/2;};
+ const wheel=(wx,wz,r=.38)=>{const wy=r-.04;const m=cylinder(root,rubber,wx,wy,wz,r,.24,18);m.rotation.z=Math.PI/2;m.castShadow=true;const hub=cylinder(root,metal,wx*1.02,wy,wz,r*.43,.255,16);hub.rotation.z=Math.PI/2;};
  const beacon=(px,pz)=>{cylinder(root,0x27323b,px,2.02,pz,.12,.09,10);const b=ball(root,0xff3a25,px,2.13,pz,.12,.12,.12);b.material=mat(0xff3a25,false)};
  const window=(px,py,pz,w,h,l)=>part(glass,px,py,pz,w,h,l);
  let width=2.05,length=4.4,axles=[-1.35,1.35],baseColor=amber;
