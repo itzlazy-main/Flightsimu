@@ -4402,7 +4402,7 @@ function speedbrake(){s.spCmd=(s.spCmd+1)%3;noiseEvent(.4,.12,620)}
 function end(reason){s.dead=reason;if(!diagnosing){noiseEvent(.7,.32,210);results()}}
 const down=k=>keys[k]?1:0;
 function step(dt){let a=s;if(a.dead)return;a.t+=dt;
-const shapeAxis=value=>{let x=cl(value,-1,1),m=Math.abs(x);if(m<.055)return 0;let n=(m-.055)/.945;return Math.sign(x)*(.72*n*n+.28*n)};
+const shapeAxis=value=>{let x=cl(value,-1,1),m=Math.abs(x);if(m<.075)return 0;let n=(m-.075)/.925;return Math.sign(x)*(.58*n*n+.42*n)};
 let pitchIn=shapeAxis(input.y+down('KeyS')-down('KeyW')),rollIn=shapeAxis(input.x+down('KeyD')-down('KeyA')),rud=shapeAxis(input.r+down('KeyE')-down('KeyQ')),brake=input.b||keys.KeyB,reversing=input.rev||keys.KeyR;
 if(keys.ShiftLeft||keys.ShiftRight)a.thr=cl(a.thr+dt*.33);if(keys.ControlLeft||keys.ControlRight)a.thr=cl(a.thr-dt*.33);
 if(a.ap&&(Math.abs(pitchIn)>.24||Math.abs(rollIn)>.24||a.stall||a.ground||a.y<28)){a.ap=false;note('AP disconnected');tone(520,.24);if(!diagnosing)drawer()}
@@ -4420,24 +4420,27 @@ if(a.ground){
 }else{
   // Stick commands an attitude, not a permanent roll/pitch rate. Releasing it
   // commands wings level and a trimmed pitch attitude instead of endless rotation.
-  let targetBank=rollIn*.48;
-  turnCmd=cl((targetBank-a.bank)*1.85,-.34,.34);
-  let targetPitch=cl(trim+pitchIn*.20,-.20,.27);
-  pitchCmd=cl((targetPitch-a.pitch)*1.75,-.18,.18);
-  if(a.ap&&a.hdg){let diff=wrap((a.tgtH-90)*D-a.psi),apBank=cl(diff*1.05,-.38,.38);turnCmd=cl((apBank-a.bank)*1.65,-.28,.28)}
-  if(autoPitch){let diff=a.tgtA/FT-(a.y+9),target=cl(diff*.155,-8.2,Math.min(10,Math.max(-3,(a.ias-129)*.25)));targetPitch=cl(trim+Math.asin(cl(target/Math.max(45,v),-.23,.23))+.004*(target-a.vy),-.16,.24);pitchCmd=cl((targetPitch-a.pitch)*1.55,-.14,.14)}
+  // Smooth attitude-command law: moderate bank targets and capped roll rate
+  // prevent a quick touch input from throwing the aircraft into a steep turn.
+  let targetBank=rollIn*.42;
+  let bankError=targetBank-a.bank;
+  turnCmd=cl(bankError*1.05,-.16,.16);
+  let targetPitch=cl(trim+pitchIn*.13,-.13,.19);
+  pitchCmd=cl((targetPitch-a.pitch)*1.35,-.12,.12);
+  if(a.ap&&a.hdg){let diff=wrap((a.tgtH-90)*D-a.psi),apBank=cl(diff*1.05,-.38,.38);turnCmd=cl((apBank-a.bank)*1.35,-.20,.20)}
+  if(autoPitch){let diff=a.tgtA/FT-(a.y+9),target=cl(diff*.155,-8.2,Math.min(10,Math.max(-3,(a.ias-129)*.25)));targetPitch=cl(trim+Math.asin(cl(target/Math.max(45,v),-.23,.23))+.004*(target-a.vy),-.16,.24);pitchCmd=cl((targetPitch-a.pitch)*1.25,-.11,.11)}
   pitchCmd-=cl((alpha-critical+.016)*1.2,0,.32);
   if(a.ias<90)pitchCmd-=.085;
   if(a.pitch>.41&&pitchCmd>0)pitchCmd=0;
   if(a.pitch<-.66&&pitchCmd<0)pitchCmd=0;
 }
-a.pr+=((pitchCmd*authority-a.pr)*4.8+gust*.006)*dt;
-a.br+=((turnCmd*authority-a.br)*4.6+gust*.018)*dt;
+a.pr+=((pitchCmd*authority-a.pr)*5.4+gust*.003)*dt;
+a.br+=((turnCmd*authority-a.br)*5.6+gust*.006)*dt;
 a.pitch=cl(a.pitch+a.pr*dt,a.ground?0:-1.22,a.ground?.196:1.22);
 a.bank=cl(a.bank+a.br*dt,-1.42,1.42);
 let asymmetric=(a.power[0]-a.power[1])*.15;
-let yaw=a.ground?rud*cl(a.gs*.088,0,cl(4.55/Math.max(a.gs,1),.052,.5))+asymmetric*.15:9.81*Math.tan(a.bank)/Math.max(35,v)+rud*.21-beta*1.9+asymmetric;
-a.yr+=(yaw-a.yr)*dt*3.2;
+let yaw=a.ground?rud*cl(a.gs*.088,0,cl(4.55/Math.max(a.gs,1),.052,.5))+asymmetric*.15:9.81*Math.tan(a.bank)/Math.max(35,v)+rud*.14-beta*2.15+asymmetric;
+a.yr+=(yaw-a.yr)*dt*4.1;
 a.psi=wrap(a.psi+a.yr*dt);a.ax=cl(a.br/.54+turnCmd*.48,-1,1);a.ay=cl(a.pr/.21+pitchCmd,-1,1);a.az=rud;
 let sin=Math.sin(a.psi),cos=Math.cos(a.psi);liftDir.crossVectors(R,air).normalize();acc.copy(F).multiplyScalar(thrust).addScaledVector(liftDir,q*coeff).addScaledVector(air,-q*drag/Math.max(v,.5)).addScaledVector(R,cl(-q*.66*beta,-6,6));a.load=acc.y/9.81;acc.y-=9.81;
 let contact=3.31+1.96*Math.sin(a.pitch);if(a.ground){let speed=Math.max(0,a.vx*sin-a.vz*cos),rollRes=.014*Math.max(1,9.81-acc.y*.1)+4.8*a.brake;speed=Math.max(0,speed+(acc.x*sin-acc.z*cos-rollRes)*dt);a.vx=speed*sin;a.vz=-speed*cos;a.vy=0;a.y=contact;if(acc.y>.14&&a.gs>49){a.ground=false;a.airborne=true;a.td=null;a.vy=Math.max(.24,acc.y*.18);a.y+=.02;a.lowest=9999;a.report=false}}
