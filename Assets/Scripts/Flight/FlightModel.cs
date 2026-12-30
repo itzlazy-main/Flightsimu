@@ -27,7 +27,7 @@ namespace Skybound.Flight
         [SerializeField] private float stallAoA = 14f;
         [SerializeField] private float cd0 = 0.022f;
         [SerializeField] private float cyBeta = -0.8f;
-        [SerializeField] private float cmAlpha = -0.72f;
+        [SerializeField] private float cmAlpha = 0.72f;
         [SerializeField] private float clBeta = -0.08f;
         [SerializeField] private float cnBeta = 0.14f;
 
