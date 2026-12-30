@@ -55,7 +55,7 @@ namespace Skybound.Flight
         }
         private void OnGUI()
         {
-            if (!Application.isMobilePlatform) return;
+            if (!Application.isMobilePlatform && !Input.touchSupported) return;
             float w = Screen.width, h = Screen.height, size = Mathf.Clamp(w * 0.105f, 54f, 86f);
             float gap = size * 0.12f, left = 18f, bottom = h - size * 3f - gap * 2f - 22f;
             GUI.color = new Color(1f, 1f, 1f, 0.82f);
