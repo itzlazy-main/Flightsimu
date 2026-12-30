@@ -9,6 +9,16 @@ namespace Skybound.Flight
         public bool cockpitView;
         public Vector3 cockpitOffset = new Vector3(0f, 2.1f, 1.7f);
         public void ToggleView() { cockpitView = !cockpitView; }
+
+        private void Start()
+        {
+            if (target == null) return;
+            transform.position = target.TransformPoint(cockpitView ? cockpitOffset : localOffset);
+            transform.rotation = cockpitView
+                ? target.rotation
+                : Quaternion.LookRotation(target.position + target.forward * 18f - transform.position, target.up);
+        }
+
         private void LateUpdate()
         {
             if (target == null) return;
