@@ -5031,33 +5031,67 @@ function release(e){let t=touches.get(e.pointerId);if(!t)return;touches.delete(e
 for(let type of ['stick','thr','brake','rev','cam','rudL','rudR']){const el=type==='cam'?gcanvas:$(type);el.onpointerdown=e=>pointer(e,type);el.onlostpointercapture=release}window.addEventListener('pointermove',move,{passive:false});window.addEventListener('pointerup',release,{passive:false});window.addEventListener('pointercancel',release,{passive:false});gcanvas.ondblclick=()=>lookX=lookY=0;gcanvas.onwheel=e=>{if(view===4)dist=cl(dist+e.deltaY*.043,26,134)};document.oncontextmenu=e=>e.preventDefault();
 window.onkeydown=e=>{if(e.code==='Escape'&&!e.repeat){if(modal){if($('dismiss'))$('dismiss').click()}else pause();return}if(modal||mode!=='flight')return;keys[e.code]=1;if(e.code==='Space'&&s.profile.fighter){input.ab=true;return}if(e.repeat)return;let fn={KeyG:gearToggle,KeyP:apToggle,KeyX:speedbrake,KeyC:()=>switchView((view+1)%views.length)}[e.code];if(fn)fn()};window.onkeyup=e=>{delete keys[e.code];if(e.code==='Space')input.ab=false};window.addEventListener('blur',()=>{resetInput();if(mode==='flight'&&!modal)pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='flight'&&!modal)pause()});
 
-// Interactive moving-map display: north-up, aircraft-centred, with live position and regional aerodromes.
-let mapZoom=1,mapOpen=false;
+// Layered Kerala-style moving map with live aircraft telemetry, aerodromes, cities, roads and rivers.
+let mapZoom=1,mapOpen=false,mapPanX=0,mapPanY=0,mapDragging=false,mapDragStart=null;
 const mapCanvas=$('mapCanvas'),mapCtx=mapCanvas.getContext('2d');
 const mapSites=[{name:'SKYBOUND INTL',icao:'SKBD',x:0,z:0},{name:'KANNUR INTL',icao:'VOKN',x:-91800,z:-195800},{name:'CALICUT INTL',icao:'VOCL',x:-47200,z:-109100},{name:'TRIVANDRUM INTL',icao:'VOTV',x:57900,z:185400}];
+const mapCities=[['KANNUR',-75500,-202000],['THALASSERY',-57000,-163000],['KOZHIKODE',-24500,-108000],['MALAPPURAM',-8000,-76000],['THRISSUR',-4000,-18000],['KOCHI',19000,39000],['ALAPPUZHA',25000,87000],['KOLLAM',48500,143000],['THIRUVANANTHAPURAM',78500,190000]];
+const mapCoast=[[-119000,-280000],[-112000,-230000],[-103000,-180000],[-96000,-130000],[-89000,-80000],[-81000,-30000],[-73000,25000],[-65000,80000],[-56000,140000],[-48000,200000],[-39000,270000]];
+const mapRivers=[
+ [[-18000,-80000],[6000,-65000],[15000,-45000],[4000,-25000],[-6000,-5000]],
+ [[15000,25000],[9000,45000],[-5000,65000],[-15000,82000],[-12000,105000]],
+ [[55000,115000],[39000,132000],[25000,151000],[18000,174000]],
+ [[-3000,-185000],[12000,-165000],[22000,-145000],[8000,-125000]]
+];
 function toggleMap(v){mapOpen=typeof v==='boolean'?v:!mapOpen;show('mapScreen',mapOpen);if(mapOpen){resizeMap();drawMap()}}
 function resizeMap(){if(!mapCanvas)return;const r=mapCanvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1);mapCanvas.width=Math.max(1,Math.round(r.width*d));mapCanvas.height=Math.max(1,Math.round(r.height*d));mapCtx.setTransform(d,0,0,d,0,0)}
 function drawMap(){
  if(!mapOpen||!s)return;
  const c=mapCtx,w=mapCanvas.clientWidth,h=mapCanvas.clientHeight;if(!w||!h)return;
- c.clearRect(0,0,w,h);c.fillStyle='#092b3d';c.fillRect(0,0,w,h);
- const a=s,scale=Math.min(w,h)/(mapZoom*150000),cx=w/2,cy=h/2;
+ c.clearRect(0,0,w,h);const a=s,scale=Math.min(w,h)/(mapZoom*245000),cx=w/2+mapPanX,cy=h/2+mapPanY;
  const px=x=>cx+(x-a.x)*scale,pz=z=>cy+(z-a.z)*scale;
- // faint navigation grid and range rings
- c.strokeStyle='rgba(111,185,203,.14)';c.lineWidth=1;
- for(let k=-5;k<=5;k++){c.beginPath();c.moveTo(cx+k*w/5,0);c.lineTo(cx+k*w/5,h);c.stroke();c.beginPath();c.moveTo(0,cy+k*h/5);c.lineTo(w,cy+k*h/5);c.stroke()}
- for(let n=1;n<=3;n++){c.beginPath();c.arc(cx,cy,Math.min(w,h)*n/6,0,Math.PI*2);c.stroke()}
- // Kerala coastline/terrain corridors, stylised but geographically anchored to the simulator world coordinates.
- const coast=[[-118000,-270000],[-110000,-210000],[-101000,-150000],[-93000,-90000],[-84000,-30000],[-76000,30000],[-68000,90000],[-59000,160000],[-49000,230000],[-39000,278000]];
- c.beginPath();coast.forEach(([x,z],i)=>i?c.lineTo(px(x),pz(z)):c.moveTo(px(x),pz(z)));c.strokeStyle='#4b9b9d';c.lineWidth=3;c.stroke();
- c.fillStyle='rgba(39,105,83,.16)';c.beginPath();c.moveTo(px(-145000),pz(-280000));coast.forEach(([x,z])=>c.lineTo(px(x),pz(z)));c.lineTo(px(-145000),pz(280000));c.closePath();c.fill();
- mapSites.forEach(site=>{const x=px(site.x),y=pz(site.z);if(x<-50||x>w+50||y<-50||y>h+50)return;c.strokeStyle='#ffca70';c.fillStyle='#ffca70';c.lineWidth=1.5;c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fill();c.beginPath();c.moveTo(x-10,y);c.lineTo(x+10,y);c.moveTo(x,y-10);c.lineTo(x,y+10);c.stroke();c.font='bold 11px Arial';c.fillText(site.icao,x+9,y-8);c.font='10px Arial';c.fillStyle='#b7d4df';c.fillText(site.name,x+9,y+5)});
- // live aircraft symbol and heading vector
- c.save();c.translate(cx,cy);c.rotate(-a.psi);c.fillStyle='#77ff9e';c.strokeStyle='#eafff0';c.lineWidth=2;c.beginPath();c.moveTo(0,-16);c.lineTo(6,8);c.lineTo(0,5);c.lineTo(-6,8);c.closePath();c.fill();c.stroke();c.restore();
- c.fillStyle='#d9f6ff';c.font='11px Arial';c.fillText('YOU',cx+12,cy+4);
+ const path=(pts)=>{c.beginPath();pts.forEach(([x,z],i)=>i?c.lineTo(px(x),pz(z)):c.moveTo(px(x),pz(z)))};
+ const land=[...mapCoast,[155000,280000],[155000,-280000]];
+ c.fillStyle='#08243a';c.fillRect(0,0,w,h);
+ // Ocean depth bands and subtle bathymetric contours.
+ const ocean=c.createLinearGradient(0,0,w,h);ocean.addColorStop(0,'#08263e');ocean.addColorStop(1,'#0b3850');c.fillStyle=ocean;c.fillRect(0,0,w,h);
+ for(let k=0;k<7;k++){c.beginPath();c.ellipse(px(-185000-k*21000),pz(0),Math.max(10,scale*(90000+k*16000)),Math.max(10,scale*(235000+k*9000)),-.14,0,Math.PI*2);c.strokeStyle='rgba(77,164,188,'+(.10-k*.009)+')';c.lineWidth=1;c.stroke()}
+ // Kerala landmass and shaded relief.
+ path(land);c.closePath();const terrain=c.createLinearGradient(px(-90000),0,px(150000),0);terrain.addColorStop(0,'#245b54');terrain.addColorStop(.35,'#356b51');terrain.addColorStop(.7,'#526d4b');terrain.addColorStop(1,'#344d43');c.fillStyle=terrain;c.fill();
+ // Western Ghats relief ridges, layered softly inland.
+ for(let j=0;j<9;j++){const x0=20000+j*12500;path([[x0,-285000],[x0+18000,-210000],[x0+9000,-135000],[x0+27000,-55000],[x0+12000,25000],[x0+33000,115000],[x0+18000,205000],[x0+38000,280000]]);c.strokeStyle='rgba(177,190,132,'+(.10+j*.009)+')';c.lineWidth=2+scale*420;c.stroke()}
+ // National park / forest texture flecks.
+ for(let i=0;i<95;i++){const x=18000+(i*7919%115000),z=-270000+(i*17389%535000),xx=px(x),yy=pz(z);if(xx<0||xx>w||yy<0||yy>h)continue;c.fillStyle=i%3?'rgba(13,48,43,.25)':'rgba(191,174,105,.20)';c.beginPath();c.ellipse(xx,yy,2.5+scale*500,1.8+scale*300,-.4,0,Math.PI*2);c.fill()}
+ // Rivers flow west toward Arabian Sea.
+ mapRivers.forEach((river,i)=>{path(river);c.lineCap='round';c.lineJoin='round';c.strokeStyle='rgba(8,35,51,.5)';c.lineWidth=5; c.stroke();path(river);c.strokeStyle='#63b8c4';c.lineWidth=2.2;c.stroke()});
+ // Coastal highway and inland arterial roads.
+ const roads=[
+ [[-112000,-260000],[-97000,-190000],[-89000,-120000],[-81000,-50000],[-71000,20000],[-60000,90000],[-51000,160000],[-42000,245000]],
+ [[-80000,-200000],[-35000,-130000],[10000,-60000],[32000,20000],[57000,105000],[82000,195000]],
+ [[-45000,-110000],[-18000,-60000],[8000,-10000],[26000,50000],[49000,145000]]
+ ];
+ roads.forEach((road,i)=>{path(road);c.strokeStyle='rgba(12,28,31,.7)';c.lineWidth=i===0?5:3.5;c.stroke();path(road);c.strokeStyle=i===0?'#d9c69a':'#b8b08b';c.lineWidth=i===0?2.1:1.2;c.setLineDash(i===0?[]:[5,5]);c.stroke();c.setLineDash([])});
+ // Cartographic grid.
+ c.strokeStyle='rgba(164,205,211,.12)';c.lineWidth=1;
+ for(let k=-5;k<=5;k++){c.beginPath();c.moveTo(cx+k*w/5,0);c.lineTo(cx+k*w/5,h);c.moveTo(0,cy+k*h/5);c.lineTo(w,cy+k*h/5);c.stroke()}
+ // City labels and subtle population markers.
+ mapCities.forEach(([name,x,z])=>{const xx=px(x),yy=pz(z);if(xx<-80||xx>w+80||yy<-30||yy>h+30)return;c.fillStyle='#f0d99a';c.beginPath();c.arc(xx,yy,2.6,0,Math.PI*2);c.fill();c.font='600 10px system-ui,Arial';c.fillStyle='rgba(232,241,225,.9)';c.fillText(name,xx+7,yy-6)});
+ // Aerodromes and runway orientation.
+ mapSites.forEach((site,i)=>{const x=px(site.x),y=pz(site.z);if(x<-60||x>w+60||y<-50||y>h+50)return;c.save();c.translate(x,y);c.rotate(-.12);c.fillStyle='rgba(255,203,112,.15)';c.fillRect(-16,-10,32,20);c.fillStyle='#ffcf78';c.fillRect(-2,-13,4,26);c.strokeStyle='#fff0c7';c.lineWidth=1;c.strokeRect(-16,-10,32,20);c.restore();c.font='bold 10px system-ui,Arial';c.fillStyle='#ffd48a';c.fillText(site.icao,x+13,y-11)});
+ // Aircraft range rings and live heading vector.
+ c.strokeStyle='rgba(121,255,156,.25)';c.lineWidth=1;c.setLineDash([4,5]);[25,50,100].forEach(n=>{c.beginPath();c.arc(cx,cy,scale*n*1852,0,Math.PI*2);c.stroke()});c.setLineDash([]);
+ c.save();c.translate(cx,cy);c.rotate(-a.psi);c.shadowColor='#65ff9a';c.shadowBlur=12;c.fillStyle='#7dffab';c.strokeStyle='#effff3';c.lineWidth=2;c.beginPath();c.moveTo(0,-17);c.lineTo(6,8);c.lineTo(0,5);c.lineTo(-6,8);c.closePath();c.fill();c.stroke();c.restore();
+ c.font='bold 11px system-ui,Arial';c.fillStyle='#caffd8';c.fillText('YOU',cx+12,cy+4);
+ // Compass and scale bar.
+ c.save();c.translate(w-34,34);c.fillStyle='#e5f4f3';c.font='bold 12px system-ui';c.textAlign='center';c.fillText('N',0,-15);c.strokeStyle='#d9eeee';c.lineWidth=1.5;c.beginPath();c.moveTo(0,-10);c.lineTo(0,10);c.moveTo(-5,-3);c.lineTo(0,-10);c.lineTo(5,-3);c.stroke();c.restore();
+ const barNm= Math.max(1,Math.round(50000/(1852* (mapZoom*245000/Math.min(w,h)))));const barPx=barNm*1852*scale;c.strokeStyle='#d9eeee';c.lineWidth=2;c.beginPath();c.moveTo(18,h-22);c.lineTo(18+barPx,h-22);c.moveTo(18,h-26);c.lineTo(18,h-18);c.moveTo(18+barPx,h-26);c.lineTo(18+barPx,h-18);c.stroke();c.font='10px system-ui';c.fillStyle='#d9eeee';c.fillText(barNm+' NM',18,h-30);
  const nearest=mapSites.map(p=>({...p,d:Math.hypot(p.x-a.x,p.z-a.z)})).sort((x,y)=>x.d-y.d)[0];
  $('mapReadout').textContent='HDG '+pad(hd(a.psi))+'°  ·  ALT '+rr((a.y+9)*FT)+' FT  ·  '+nearest.icao+' '+(nearest.d/1852).toFixed(1)+' NM';
 }
+mapCanvas.addEventListener('pointerdown',e=>{mapDragging=true;mapDragStart={x:e.clientX,y:e.clientY,px:mapPanX,py:mapPanY};mapCanvas.setPointerCapture(e.pointerId)});
+mapCanvas.addEventListener('pointermove',e=>{if(!mapDragging||!mapDragStart)return;mapPanX=mapDragStart.px+e.clientX-mapDragStart.x;mapPanY=mapDragStart.py+e.clientY-mapDragStart.y;drawMap()});
+mapCanvas.addEventListener('pointerup',()=>{mapDragging=false;mapDragStart=null});
+mapCanvas.addEventListener('pointercancel',()=>{mapDragging=false;mapDragStart=null});
 
 function recordPrev(){last.set(s.x,s.y,s.z);prev.pitch=s.pitch;prev.bank=s.bank;prev.psi=s.psi}
 let before=0,hudTimer=0,windowT=0,frames=0,fps=0,accum=0;const fixed=1/90;
