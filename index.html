@@ -4670,85 +4670,50 @@ const seaU={time:{value:0},water:{value:C(0x0b638a)},haze:{value:C(0xbeebfa)},su
 const ocean=mesh(world,new T.PlaneGeometry(99000,99000),new T.ShaderMaterial({uniforms:seaU,vertexShader:'varying vec3 wp;void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}',fragmentShader:`varying vec3 wp;uniform float time,power;uniform vec3 water,haze,sun;void main(){vec3 v=normalize(cameraPosition-wp);float r=length(cameraPosition-wp);vec2 p=wp.xz;float a=sin(p.y*.33+sin(.23*p.x+time)+time)+sin(.61*p.y+sin(p.x*.09-time*.4));float b=sin(.24*p.x+p.y*.5+time*.74);vec3 n=normalize(vec3(.045*b,1.,a*.048));float sp=pow(max(dot(reflect(-sun,n),v),0.),95.);vec3 c=mix(water,haze,clamp(pow(1.-max(v.y,0.),5.)*.53+r*.000026,0.,1.));c*=1.+a*.038+b*.035;c+=vec3(1.,.85,.56)*sp*power;gl_FragColor=vec4(c,1.);
 #include <colorspace_fragment>
 }`}));ocean.rotation.x=-PI/2;ocean.position.y=-9;
-function height(x,z){let a=x+1700,b=z+1700,dist=Math.hypot(a,b*.7),coast=4750+490*Math.sin(z*.0015)+710*Math.cos(x*.00135)+460*Math.sin(x*.0023+z*.0015);let peaks=.52+.18*Math.sin(x*.002+Math.cos(z*.003))+.15*Math.cos(z*.003)+.09*Math.cos(x*.008+z*.005)+.06*Math.sin(z*.015-x*.004);let island=Math.min((coast-dist)*.39,cl((-x-1100)/3300)*1250*peaks+cl((x-1200)/1800)*160*peaks);let range=Math.max(0,1-Math.abs(dist-11800)/4200)*2850*peaks-130;return Math.max(-120,island,range)}
-const landGeo=new T.PlaneGeometry(35000,35000,224,224);landGeo.rotateX(-PI/2);const lp=landGeo.attributes.position,lc=[];for(let i=0;i<lp.count;i++){let x=lp.getX(i),z=lp.getZ(i),y=height(x,z);lp.setY(i,y);let color=C(y<0?0xc9b591:y<4?0x708951:y<180?0x4f7957:y<730?0x436652:y<1250?0x616c72:0xa1acb2).multiplyScalar(.82+rand()*.34);lc.push(color.r,color.g,color.b)}landGeo.setAttribute('color',new T.Float32BufferAttribute(lc,3));landGeo.computeVertexNormals();const land=mesh(world,landGeo,new T.MeshLambertMaterial({vertexColors:true,flatShading:true}));land.receiveShadow=true;
-// Kerala-wide regional terrain. Local Cochin field remains detailed; this mesh extends
-// the Western Ghats, central lowlands and Arabian Sea coastline across the state.
+// SKYBOUND terrain rebuild: one continuous terrain surface, no stacked regional/local meshes.
+const terrainCoast=t=>-116000+cl(t,0,1)*65000+Math.sin(t*5.4)*9000;
+const terrainRidge=t=>72000+Math.sin(t*4.8)*9000;
+function height(x,z){
+ const t=cl((z+278000)/550000,0,1),coast=terrainCoast(t),ridge=terrainRidge(t);
+ // The airport's local operating area is deliberately level and clear.
+ if(Math.hypot(x,z+1800)<22500)return 0;
+ if(x<coast)return -38;
+ const inland=cl((x-coast)/27000,0,1),foothill=cl((x-(ridge-28000))/38000,0,1);
+ const main=Math.exp(-Math.pow((x-ridge)/15500,2));
+ const outer=.42*Math.exp(-Math.pow((x-(ridge+25500+Math.sin(t*8)*4200))/13500,2));
+ const inner=.28*Math.exp(-Math.pow((x-(ridge-23500+Math.cos(t*7)*3600))/15500,2));
+ const pass=1-.36*Math.exp(-Math.pow((t-.24)/.035,2))-.28*Math.exp(-Math.pow((t-.68)/.045,2));
+ const hills=foothill*(75+48*Math.sin(t*31+x*.000021)+32*Math.cos(t*17-x*.000034));
+ const mountains=(main*(780+260*Math.sin(t*23)+130*Math.cos(t*41))+outer*(500+120*Math.sin(t*29))+inner*(360+100*Math.cos(t*33)))*pass;
+ const drainage=Math.pow(Math.max(0,Math.sin(z*.000105+x*.00019)*Math.cos(z*.000071-x*.00013)),8);
+ return Math.max(0,inland*48+hills+mountains+Math.max(0,x-ridge)*.0014+Math.sin(x*.00016+z*.00011)*16+Math.cos(z*.00023-x*.00007)*12-drainage*18);
+}
+// A single shared grid is the only land surface. The old island mesh, statewide
+// overlay mesh, 9,200-tree scatter and river tubes are removed to prevent overlaps.
 {
- const nx=154,nz=314,x0=-145000,x1=112000,z0=-278000,z1=272000,verts=[],cols=[],idx=[];
- const coastAt=t=>-116000+cl(t,.0,1)*65000+Math.sin(t*5.4)*9000;
- const ghatsAt=t=>72000+Math.sin(t*4.8)*9000;
- for(let iz=0;iz<=nz;iz++){const t=iz/nz,z=z0+(z1-z0)*t,coast=coastAt(t),ridge=ghatsAt(t);
-  for(let ix=0;ix<=nx;ix++){const x=x0+(x1-x0)*ix/nx,sea=x<coast;
-   const lowland=cl((x-coast)/27000,0,1),foothill=cl((x-(ridge-28000))/38000,0,1);
-   // Parallel Ghats ridgelines, broken passes and broad valleys rather than one smooth wall.
-   const mainRidge=Math.exp(-Math.pow((x-ridge)/15500,2));
-   const outerRidge=.48*Math.exp(-Math.pow((x-(ridge+25500+Math.sin(t*8)*4200))/12500,2));
-   const innerRidge=.34*Math.exp(-Math.pow((x-(ridge-23500+Math.cos(t*7)*3600))/14500,2));
-   const pass=1-.42*Math.exp(-Math.pow((t-(.19+.11*Math.sin(t*13)))/.025,2))-.34*Math.exp(-Math.pow((t-.68)/.035,2));
-   const broadHills=foothill*(105+95*Math.sin(t*31+x*.000021)+62*Math.cos(t*17-x*.000034));
-   const ridges=(mainRidge*(920+420*Math.sin(t*23)+210*Math.cos(t*41))+outerRidge*(640+180*Math.sin(t*29))+innerRidge*(480+140*Math.cos(t*33)))*pass;
-   let y=sea?-38:Math.max(0,lowland*65+broadHills+ridges+Math.max(0,x-ridge)*.0018);
-   // Fine terrain texture and drainage cuts make the slopes read as natural terrain.
-   const drainage=Math.pow(Math.max(0,Math.sin(z*.000105+x*.00019)*Math.cos(z*.000071-x*.00013)),8);
-   y+=sea?0:Math.sin(x*.00016+z*.00011)*31+Math.cos(z*.00023-x*.00007)*23-drainage*38;
-   // Keep the detailed Cochin-area mesh visible without z-fighting.
-   const local=Math.hypot(x,z+1800)<20500;
-   if(local)y=-500;
+ const nx=258,nz=550,x0=-145000,x1=112000,z0=-278000,z1=272000,verts=[],cols=[],idx=[];
+ for(let iz=0;iz<=nz;iz++){
+  const z=z0+(z1-z0)*iz/nz;
+  for(let ix=0;ix<=nx;ix++){
+   const x=x0+(x1-x0)*ix/nx,y=height(x,z),sea=y<0;
    verts.push(x,y,z);
-   const c=sea?C(0x315c70):C(y<70?0x64875d:y<400?0x47734f:y<1050?0x365f49:0x68756c);
-   const variation=.94+.06*Math.sin(x*.0013+z*.0007);cols.push(c.r*variation,c.g*variation,c.b*variation);
+   const c=C(sea?0x315c70:y<80?0x66885d:y<420?0x4b7651:y<1050?0x3d674c:0x68766e);
+   const variation=.965+.035*Math.sin(x*.0013+z*.0007);
+   cols.push(c.r*variation,c.g*variation,c.b*variation);
   }
  }
  for(let iz=0;iz<nz;iz++)for(let ix=0;ix<nx;ix++){
-  const x=x0+(ix+.5)*(x1-x0)/nx,z=z0+(iz+.5)*(z1-z0)/nz;
-  if(Math.hypot(x,z+1800)<21000)continue;
-  const a=iz*(nx+1)+ix,b=a+1,c=a+nx+1,d=c+1;idx.push(a,c,b,b,c,d);
+  const a=iz*(nx+1)+ix,b=a+1,c=a+nx+1,d=c+1;
+  idx.push(a,c,b,b,c,d);
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setAttribute('color',new T.Float32BufferAttribute(cols,3));g.setIndex(idx);g.computeVertexNormals();
- const m=mesh(world,g,new T.MeshLambertMaterial({vertexColors:true,flatShading:true}));m.receiveShadow=true;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(cols,3));
+ g.setIndex(idx);g.computeVertexNormals();
+ const land=mesh(world,g,new T.MeshLambertMaterial({vertexColors:true,flatShading:false}));
+ land.receiveShadow=true;land.name='SKYBOUND unified Kerala terrain';
 }
-// Statewide vegetation and land-cover variation. This is intentionally artistic,
-// not a DEM: coastal palms, inland forest and denser Ghats canopy are distributed
-// over the full playable region with deterministic seeded placement.
-{
- const canopy=group(world),palmGeo=new T.ConeGeometry(1,1,6),forestGeo=new T.ConeGeometry(1,1,7);
- const colors=[0x244c37,0x315c3c,0x3d6944,0x496f48,0x28523b];
- for(let i=0;i<9200;i++){
-  const t=rand(),z=-278000+t*550000,x=-145000+rand()*257000;
-  const coast=-116000+t*65000+Math.sin(t*5.4)*9000;
-  if(x<coast+900||Math.hypot(x,z+1800)<22500)continue;
-  const ridge=72000+Math.sin(t*4.8)*9000;
-  const ghats=Math.exp(-Math.pow((x-ridge)/36000,2));
-  const y=Math.max(0,cl((x-coast)/27000,0,1)*65+ghats*(650+260*Math.sin(t*23))+Math.max(0,x-ridge)*.0018);
-  const palm=x<coast+36000,scale=palm?(.75+rand()*.9):(1.3+ghats*2.1+rand()*1.6);
-  const h=(palm?12:17)*scale;
-  batch(canopy,palm?palmGeo:forestGeo,colors[Math.floor(rand()*colors.length)],x,y+h*.43,z,h*.34,h,h*.34);
- }
-}
-// Winding blue-green river and backwater ribbons, laid over the broad terrain.
-{
- const waterMat=new T.MeshLambertMaterial({color:0x438f9d,transparent:true,opacity:.78});
- const paths=[
-  [[-72000,-230000],[-65000,-190000],[-71000,-145000],[-82000,-90000],[-95000,-30000]],
-  [[-26000,-180000],[-18000,-135000],[-33000,-90000],[-42000,-42000],[-56000,10000]],
-  [[42000,-115000],[30000,-70000],[19000,-25000],[35000,25000],[52000,65000]],
-  [[-65000,55000],[-50000,95000],[-37000,135000],[-24000,190000],[-8000,240000]]
- ];
- for(const path of paths){
-  const pts=[];
-  for(let k=0;k<path.length-1;k++)for(let j=0;j<12;j++){
-   const f=j/12,x=path[k][0]*(1-f)+path[k+1][0]*f,z=path[k][1]*(1-f)+path[k+1][1]*f;
-   const t=(z+278000)/550000,coast=-116000+t*65000+Math.sin(t*5.4)*9000,ridge=72000+Math.sin(t*4.8)*9000;
-   const y=Math.max(1,cl((x-coast)/27000,0,1)*65+Math.exp(-Math.pow((x-ridge)/15500,2))*900+Math.max(0,x-ridge)*.0018)+3;
-   pts.push(new T.Vector3(x,y,z));
-  }
-  const last=path[path.length-1];pts.push(new T.Vector3(last[0],5,last[1]));
-  const curve=new T.CatmullRomCurve3(pts),river=new T.Mesh(new T.TubeGeometry(curve,Math.max(90,pts.length*3),190,5,false),waterMat);
-  river.receiveShadow=true;world.add(river);
- }
-}
- // Additional Kerala airports positioned using published aerodrome reference coordinates.
+// Additional Kerala airports positioned using published aerodrome reference coordinates.
 const regionalAirports=[
  {name:'Kannur International',icao:'VOKN',lat:11.916,lon:75.546,length:3050,bearing:69,x:-91800,z:-195800},
  {name:'Calicut International',icao:'VOCL',lat:11.136,lon:75.955,length:2860,bearing:100,x:-47200,z:-109100},
