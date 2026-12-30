@@ -4426,6 +4426,22 @@ function makeAircraftVisual(profile,index){
 }
 function addAircraftDetail(index){
  const v=aircraftVisuals[index],root=v.root,glass=0x173e55,frame=0x526879,metal=0x9aaab8;
+ // Replace the placeholder oval body with an aircraft-specific tapered fuselage mesh.
+ const sections=[
+  [[-16.5,.04,.06,0],[-15.2,.34,.38,0],[-13.3,.82,.88,0],[-11,1.2,1.2,0],[-7,1.42,1.34,0],[7,1.42,1.34,0],[10.5,1.34,1.25,0],[13,1,.96,.05],[15,.48,.5,.12],[16.5,.06,.08,.15]],
+  [[-16,.04,.06,0],[-14.8,.34,.37,0],[-13,.8,.86,0],[-10.8,1.16,1.16,0],[-7,1.35,1.27,0],[7,1.35,1.27,0],[10.5,1.28,1.18,0],[12.8,.96,.92,.05],[14.8,.45,.47,.12],[16,.05,.07,.15]],
+  [[-8.8,.04,.05,.05],[-7.7,.25,.27,.05],[-6.2,.5,.48,.08],[-4,.62,.65,.1],[0,.63,.67,.1],[4,.56,.6,.1],[6,.4,.42,.1],[8.8,.12,.13,.15],[9.2,.035,.04,.15]],
+  [[-15,.04,.05,.25],[-13.5,.42,.48,.25],[-11,.83,.92,.25],[-8,1.08,1.24,.25],[7,1.08,1.24,.25],[10.5,.98,1.12,.25],[13,.58,.68,.25],[15,.07,.1,.25]],
+  [[-17,.04,.07,0],[-15.2,.25,.32,0],[-13,.5,.6,0],[-10,.9,.9,0],[-6,1.05,1.15,0],[0,.95,1.02,-.04],[7,.72,.77,-.04],[12,.5,.55,.04],[15,.25,.3,.08],[17,.05,.07,.1]]
+ ][index];
+ root.children[0].visible=false;
+ const fg=new T.BufferGeometry(),fp=[],fi=[],segments=36;
+ for(let r=0;r<sections.length;r++){const [z,rx,ry,cy]=sections[r];for(let j=0;j<segments;j++){const ang=j/segments*Math.PI*2;fp.push(Math.sin(ang)*rx,cy+Math.cos(ang)*ry,z)}}
+ for(let r=0;r<sections.length-1;r++)for(let j=0;j<segments;j++){const a=r*segments+j,b=r*segments+(j+1)%segments,c=(r+1)*segments+(j+1)%segments,d=(r+1)*segments+j;fi.push(a,b,d,b,c,d)}
+ fg.setAttribute('position',new T.Float32BufferAttribute(fp,3));fg.setIndex(fi);fg.computeVertexNormals();
+ const fuselagePaint=[0xf0f4f7,0xe9eef2,0xe8edf0,0xe4eaf0,0x53616d][index];
+ const fuselageMesh=mesh(root,fg,new T.MeshPhysicalMaterial({color:fuselagePaint,metalness:index===4?.34:.12,roughness:.34,clearcoat:.48,clearcoatRoughness:.22,side:T.DoubleSide}));
+ fuselageMesh.castShadow=true;
  // Realistic airliner tail group, cabin windows, doors and nacelle details.
  if(index===0||index===1||index===3){
   const span=index===3?5.1:5.8,tailZ=index===3?11.7:12.8,tailY=index===3?1.55:1.25;
