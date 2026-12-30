@@ -4553,6 +4553,7 @@ function addAircraftDetail(index){
  box(cabin,0x273a49,0,-.40,panelZ+2.37,.92,.85,.20);
  for(let side of [-1,1])beam(cabin,0x71818c,V(side*.31,-.72,panelZ+1.95),V(side*.31,.02,panelZ+2.25),.035);
 }
+aircraftProfiles.forEach((p,i)=>makeAircraftVisual(p,i));
 aircraftProfiles.forEach((p,i)=>addAircraftDetail(i));
 function selectAircraftVisual(a){const idx=aircraftProfiles.indexOf(a.profile);craft.visible=idx<0;aircraftVisuals.forEach((v,i)=>{if(v)v.root.visible=i===idx});}
 selectAircraftVisual({profile:aircraftProfiles[0]});
