@@ -66,6 +66,9 @@ jobs:
             const visuals = await page.evaluate(() => window.__OPEN_GAME_TEST__.visuals());
             if (visuals.length !== 5 || visuals.some(v => !v.exterior || !v.cockpit || v.exteriorParts < 4 || v.cockpitParts < 4)) throw new Error('Aircraft-specific exterior/interior models missing: ' + JSON.stringify(visuals));
             console.log('AIRCRAFT MODELS:', JSON.stringify(visuals));
+            const groundFleet = await page.evaluate(() => window.__OPEN_GAME_TEST__.groundFleetChecks());
+            if (groundFleet.count !== 7 || groundFleet.names.length !== 7) throw new Error('Airport ground-service fleet failed to initialise: ' + JSON.stringify(groundFleet));
+            console.log('PASS: seven local airport ground-service 3D props', JSON.stringify(groundFleet));
             const stick = await page.locator('#stick').boundingBox();
             await page.mouse.move(stick.x + stick.width/2, stick.y + stick.height/2);
             await page.mouse.down();
