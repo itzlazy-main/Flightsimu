@@ -4461,7 +4461,7 @@ if(a.ground){
   let targetPitch=cl(flightPath+trim+pitchIn*a.profile.pitch,-.13,.25);
   pitchCmd=cl((targetPitch-a.pitch)*1.7-a.pr*.48,-.16,.16);
   if(a.ap&&a.hdg){let diff=wrap((a.tgtH-90)*D-a.psi),apBank=cl(diff*1.1,-.44,.44);turnCmd=cl((apBank-a.bank)*1.55-a.br*.5,-.22,.22)}
-  if(autoPitch){let diff=a.tgtA/FT-(a.y+9),target=cl(diff*.13-a.vy*.72,-7.5,Math.min(a.profile.climb,Math.max(1.5,(a.ias-a.profile.rotate*.65)*.06)));targetPitch=cl(flightPath+trim+Math.asin(cl(target/Math.max(45,v),-.23,.23))+.005*(target-a.vy),-.20,.32);pitchCmd=cl((targetPitch-a.pitch)*1.55-a.pr*.5,-.14,.14)}
+  if(autoPitch){let diff=a.tgtA/FT-(a.y+9),target=cl(diff*.13-a.vy*.72,-7.5,Math.min(a.profile.climb,Math.max(1.5,(a.ias-a.profile.rotate*.65)*.06)));targetPitch=cl(trim+Math.asin(cl(target/Math.max(45,v),-.23,.23))+.005*(target-a.vy),-.13,.25);pitchCmd=cl((targetPitch-a.pitch)*1.55-a.pr*.5,-.14,.14)}
   pitchCmd-=cl((alpha-critical+.012)*.65,0,.10);
   if(a.ias<65&&a.pitch>flightPath+.18)pitchCmd-=.035;
   if(a.pitch>.41&&pitchCmd>0)pitchCmd=0;
