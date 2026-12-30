@@ -92,7 +92,7 @@ namespace Skybound.Flight
             spawnRotation = transform.rotation;
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (controls == null) return;
             if (controls.gearTogglePressed) gearDown = !gearDown;
