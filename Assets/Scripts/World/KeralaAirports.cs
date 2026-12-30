@@ -42,7 +42,7 @@ namespace Skybound.World
             if (aircraft == null) return;
 
             int index = Mathf.Clamp((int)id, 0, positions.Length - 1);
-            Vector3 spawn = positions[index] + Vector3.up * 1.8f;
+            Vector3 spawn = positions[index] + Vector3.up * 1.93f;
             Quaternion heading = Quaternion.Euler(0f, headings[index], 0f);
             Skybound.Flight.FlightModel model = aircraft.GetComponent<Skybound.Flight.FlightModel>();
             if (model != null)
