@@ -8,7 +8,8 @@ namespace Skybound.Flight
         [Range(0.01f, 0.35f)] public float deadZone = 0.08f;
         [Range(0.5f, 3f)] public float responseExponent = 1.25f;
         public float pitch, roll, yaw, throttle = 0.35f;
-        public bool brakes, gearTogglePressed, resetPressed;
+        public bool brakes, gearTogglePressed, resetPressed, flapTogglePressed;
+        [Range(0f, 1f)] public float flaps;
 
         private void Update()
         {
@@ -36,7 +37,9 @@ namespace Skybound.Flight
             }
             brakes = Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.JoystickButton0);
             gearTogglePressed = Input.GetKeyDown(KeyCode.G) || Input.GetKeyDown(KeyCode.JoystickButton1);
-            resetPressed = Input.GetKeyDown(KeyCode.R);\n            flapTogglePressed = Input.GetKeyDown(KeyCode.F);\n            if (flapTogglePressed) flaps = flaps >= 0.95f ? 0f : 1f;
+            resetPressed = Input.GetKeyDown(KeyCode.R);
+            flapTogglePressed = Input.GetKeyDown(KeyCode.F);
+            if (flapTogglePressed) flaps = flaps >= 0.95f ? 0f : 1f;
 
             if (Input.GetKeyDown(KeyCode.JoystickButton4)) throttle = Mathf.Clamp01(throttle - 0.05f);
             if (Input.GetKeyDown(KeyCode.JoystickButton5)) throttle = Mathf.Clamp01(throttle + 0.05f);
