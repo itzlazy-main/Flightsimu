@@ -5,6 +5,8 @@ on:
     paths:
       - 'index.html'
       - 'assets/**'
+      - 'src/**'
+      - 'scripts/**'
       - '.github/workflows/skybound-browser-smoke.yml'
   workflow_dispatch:
 jobs:
@@ -15,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Test global geodesy, terrain streaming and real airport data
+        run: node --test scripts/world.test.mjs
       - name: Extract and syntax-check simulator JavaScript
         run: |
           python3 - <<'PY'
@@ -74,9 +78,24 @@ jobs:
             await page.locator('#pick0').click();
             await page.locator('#opt0').click();
             if (!(await page.locator('#pick0').innerText()).includes('Airbus A320')) throw new Error('Aircraft selection did not update');
+            await page.evaluate(() => window.__OPEN_GAME_TEST__.useTerrainFixture());
             await page.locator('#start').click();
             await page.waitForTimeout(1500);
             if (!(await page.locator('#hud').isVisible())) throw new Error('Flight HUD did not start');
+            const globalStart = await page.evaluate(() => ({snapshot:window.__OPEN_GAME_TEST__.snapshot(),world:window.__OPEN_GAME_TEST__.worldChecks()}));
+            const runwayHeadingError = Math.abs(((globalStart.snapshot.heading - globalStart.snapshot.aircraft.runwayHeading + 540) % 360) - 180);
+            if (!globalStart.snapshot.aircraft.global || runwayHeadingError > 2 || !globalStart.world.runwayAlignment ||
+                globalStart.world.runwayAlignment.airport !== 'VOCI' || globalStart.world.runwayAlignment.headingErrorDeg > 2) {
+              throw new Error('Global runway start is not geographically aligned: ' + JSON.stringify(globalStart));
+            }
+            const globalRoute = await page.evaluate(() => window.__OPEN_GAME_TEST__.globalRouteDiagnostic(120));
+            if (!globalRoute.global || globalRoute.reason || globalRoute.travelledM < 10000 ||
+                globalRoute.distanceAfterM >= globalRoute.distanceBeforeM ||
+                Math.abs(globalRoute.distanceBeforeM-globalRoute.distanceAfterM-globalRoute.travelledM) > 2500 ||
+                (globalRoute.start.lat === globalRoute.end.lat && globalRoute.start.lon === globalRoute.end.lon)) {
+              throw new Error('VOCI to OMDB global flight movement failed: ' + JSON.stringify(globalRoute));
+            }
+            console.log('PASS: selected real runway alignment and geographic VOCI → OMDB flight progress', JSON.stringify(globalRoute));
             await page.locator('#mapBtn').click();
             if (!(await page.locator('#mapScreen').isVisible())) throw new Error('Navigation map did not open');
             const mapCheck = await page.evaluate(() => ({width:document.querySelector('#mapCanvas').width,height:document.querySelector('#mapCanvas').height,readout:document.querySelector('#mapReadout').textContent}));

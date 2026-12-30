@@ -1,35 +1,73 @@
 # Global world data
 
-The in-game global planner loads all bundled airport records and the Natural
-Earth overview vectors, supports airport search and displays great-circle
-routes. Airport markers include the actual OurAirports coordinates. The
-planner is a planning/map layer, not a claim that the 3D flight environment
-already streams around the Earth.
+SKYBOUND keeps airport records and small-scale world vectors in the repository,
+and streams elevation and airport-area data as needed. The renderer uses a
+local coordinate frame around the aircraft; it does not place the aircraft at
+Earth-scale Three.js coordinates.
 
 ## Airports and runways
 
 `airports.json` contains 3,204 scheduled-service small, medium, and large
-airports from the OurAirports CSV snapshot dated 2026-12-30. Records include
-airport identifiers, coordinates, elevation, type, and active runway endpoints,
-dimensions, surfaces, lighting, and published true heading when available.
+airports from an OurAirports CSV snapshot dated 2026-12-30. It includes
+published airport coordinates, identifiers, elevations, airport type, and
+active runway endpoints, dimensions, surfaces, lighting, and true headings
+where available. Runway surfaces, markings, and edge lights are generated from
+those published endpoints. The same record structure can be expanded without
+changing the renderer.
 
-OurAirports data is dedicated to the public domain under The Unlicense. The
-source files and update instructions are published at
+OurAirports data is dedicated to the public domain under The Unlicense. Source
+data and update instructions:
 <https://github.com/davidmegginson/ourairports-data>. Regenerate with:
 
 ```sh
 python3 scripts/build-airports.py /path/to/ourairports-data
 ```
 
-## Global vector geography
+## Global overview vectors
 
-`natural-earth/` contains Natural Earth 1:110-million scale land, coastline
-country-boundary, lake, and river vectors in WGS84 GeoJSON. These are global
-overview-scale cartographic data, not airport-scale survey geometry. Natural
-Earth data is public domain; see the bundled `LICENSE.md`.
+`natural-earth/` contains Natural Earth 1:110-million scale land, coastline,
+country-boundary, lake, and river vectors in WGS84 GeoJSON. These are
+overview-scale cartographic data for the planner, not airport-scale survey
+geometry or a source of elevation. Natural Earth data is public domain; see
+the bundled `natural-earth/LICENSE.md`.
 
-The vectors provide a static global map/planning layer. They are not a digital
-elevation model and must not be used as if they supplied terrain height. The
-regional Kerala simulation terrain remains the only currently integrated 3D
-terrain mesh; global elevation tiles and high-resolution streamed 3D scenery
-remain future work.
+## Streamed elevation
+
+The 3D terrain streamer requests Mapzen Terrarium-encoded elevation PNG tiles
+from the `elevation-tiles-prod` bucket at
+`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/`. It decodes the
+elevations into meshes around the aircraft and selects zoom levels 14, 12, 10,
+or 8 based on altitude. Adjacent loaded tile edges are reconciled to avoid
+height seams. The browser keeps an in-memory working set and uses Cache
+Storage for recently fetched tile responses (up to 256 entries).
+
+No DEM rasters are bundled. A browser needs network access to the tile host
+for terrain outside its cache. If requests fail, the simulator reports that
+elevation is unavailable; collision checks cannot use real terrain where a
+tile has not loaded. This behavior is not equivalent to offline global
+coverage. Mapzen tile attribution and source-data details are documented at
+<https://github.com/tilezen/joerd/blob/master/docs/attribution.md>; the
+underlying sources and their regional credits vary.
+
+## Airport-area scenery
+
+When a flight is started, SKYBOUND requests OpenStreetMap ways within 4.5 km
+of nearby airports within 4.5 km through the public Overpass API.
+Mapped aprons, taxiways, terminals, hangars, towers, and building footprints
+are rendered when present. Nearby runway geometry is retained for up to six
+airports within 150 km; building and pavement queries are limited to airports
+within 40 km. Responses are cached in browser Cache Storage (up to 64 airport
+queries).
+Coverage and service availability vary; these features are not bundled, and
+the runway remains available from the local OurAirports record if the query
+fails. OpenStreetMap data is © OpenStreetMap contributors and available under
+the Open Database License (ODbL); the attribution string is exported by
+`src/world/osm-airport.mjs` and displayed in the flight status when mapped
+airport features are present.
+
+The current 3D world does not yet stream global OSM roads, bridges, forests,
+city building footprints, or detailed airport services beyond the queried
+airport areas. Natural Earth rivers and lakes remain overview vectors rather
+than 3D water features. Global route movement is integrated with geographic
+position, but the automated route test covers a 120-second VOCI-to-OMDB
+segment, not a complete cross-continent flight or landing.
