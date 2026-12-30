@@ -56,17 +56,45 @@ namespace Skybound.Flight
 
         private void BuildAircraft()
         {
-            GameObject plane = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            plane.name = "SKYBOUND Test Aircraft";
+            GameObject plane = new GameObject("SKYBOUND Test Aircraft");
             plane.transform.position = new Vector3(0f, 4f, 80f);
             plane.transform.rotation = Quaternion.identity;
-            plane.transform.localScale = new Vector3(1.8f, 6f, 1.8f);
-            plane.GetComponent<Renderer>().material = MakeMaterial(new Color(0.78f, 0.82f, 0.86f));
-            aircraft = plane.AddComponent<FlightModel>();
+
+            BoxCollider collider = plane.AddComponent<BoxCollider>();
+            collider.center = new Vector3(0f, 0f, 0f);
+            collider.size = new Vector3(4f, 2.5f, 17f);
             Rigidbody rb = plane.AddComponent<Rigidbody>();
             rb.mass = 63000f;
             rb.drag = 0.015f;
             rb.angularDamping = 0.15f;
+            aircraft = plane.AddComponent<FlightModel>();
+
+            CreatePart(plane.transform, PrimitiveType.Capsule, "Fuselage", new Vector3(0f, 0f, 0f),
+                new Vector3(0.85f, 4.8f, 0.85f), Quaternion.Euler(90f, 0f, 0f), new Color(0.8f, 0.84f, 0.88f));
+            CreatePart(plane.transform, PrimitiveType.Cube, "Main wing", new Vector3(0f, 0f, 0.1f),
+                new Vector3(34f, 0.28f, 3.1f), Quaternion.identity, new Color(0.68f, 0.73f, 0.78f));
+            CreatePart(plane.transform, PrimitiveType.Cube, "Horizontal stabilizer", new Vector3(0f, 0.2f, -7f),
+                new Vector3(10f, 0.22f, 1.8f), Quaternion.identity, new Color(0.68f, 0.73f, 0.78f));
+            CreatePart(plane.transform, PrimitiveType.Cube, "Vertical stabilizer", new Vector3(0f, 1.2f, -7f),
+                new Vector3(0.25f, 2.4f, 2f), Quaternion.identity, new Color(0.12f, 0.38f, 0.52f));
+            CreatePart(plane.transform, PrimitiveType.Cube, "Left engine", new Vector3(-6f, -0.45f, 0.2f),
+                new Vector3(1.5f, 1.5f, 3.4f), Quaternion.identity, new Color(0.28f, 0.3f, 0.32f));
+            CreatePart(plane.transform, PrimitiveType.Cube, "Right engine", new Vector3(6f, -0.45f, 0.2f),
+                new Vector3(1.5f, 1.5f, 3.4f), Quaternion.identity, new Color(0.28f, 0.3f, 0.32f));
+        }
+
+        private static void CreatePart(Transform parent, PrimitiveType type, string partName, Vector3 localPosition,
+            Vector3 localScale, Quaternion localRotation, Color color)
+        {
+            GameObject part = GameObject.CreatePrimitive(type);
+            part.name = partName;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = localPosition;
+            part.transform.localScale = localScale;
+            part.transform.localRotation = localRotation;
+            part.GetComponent<Renderer>().material = MakeMaterial(color);
+            Collider partCollider = part.GetComponent<Collider>();
+            if (partCollider != null) Destroy(partCollider);
         }
 
         private void BuildCamera()
