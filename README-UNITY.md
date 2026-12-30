@@ -13,7 +13,8 @@ This branch is the native-engine rebuild track. The previous browser build remai
 - Aerodynamic force and moment estimates: lift, drag, side force, stall degradation, induced drag, sideslip, damping and control moments.
 - ISA troposphere / lower-stratosphere density and speed-of-sound calculations.
 - Engine thrust lapse with altitude and Mach.
-- Keyboard, legacy USB joystick/gamepad axis input, dead-zone shaping and throttle axis.\n- On-screen Android/iOS touch controls for pitch, roll, rudder, throttle, brakes, gear, flaps, camera and reset.
+- Keyboard, legacy USB joystick/gamepad axis input, dead-zone shaping and throttle axis.
+- On-screen Android/iOS touch controls for pitch, roll, rudder, throttle, brakes, gear, flaps, camera and reset.
 - Three-point spring/damper landing gear, tyre lateral grip, braking and nose-wheel steering.
 - Flaps, retractable-gear state, brakes and reset.
 - Kerala-scale procedural terrain foundation with a curved west coast, Western Ghats ridge and airport terrain pads.
