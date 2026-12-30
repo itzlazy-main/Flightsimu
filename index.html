@@ -4796,11 +4796,9 @@ const towerX=-369,towerZ=-1950;cylinder(airport,0xbccbd4,towerX,35,towerZ,8,70,1
 for(let z=-100;z>-3700;z-=180){bb(0x575f61,-807,.15,z,14,.15,181);bb(0xe9da95,-807,.25,z,.44,.1,68)}
 const lightsGeo=new T.BufferGeometry();lightsGeo.setAttribute('position',new T.Float32BufferAttribute(lightPts,3));lightsGeo.setAttribute('color',new T.Float32BufferAttribute(lightCol,3));const points=new T.Points(lightsGeo,new T.PointsMaterial({size:3.1,sizeAttenuation:false,vertexColors:true,transparent:true,depthWrite:false}));airport.add(points);bake();
 
-// SKYBOUND_CC0_GROUND_FLEET
-// Lightweight CC0 airport service vehicles, streamed as individual GLBs from 3DAssets.dev.
-// The separate service apron keeps props clear of the runway, taxiway and aircraft parking stands.
+// SKYBOUND_LOCAL_GROUND_FLEET
+// Local, procedural Three.js ground-service vehicles: no external requests or extra downloads.
 const serviceApron=box(airport,0x737d83,-610,.075,-2740,112,.13,590);
-serviceApron.material=mat(0x737d83);
 for(let side of [-1,1]){
  const x=-610+side*43;
  box(airport,0xf2e6b5,x,.16,-2740,.34,.025,560);
@@ -4810,42 +4808,70 @@ for(let i=0;i<7;i++){
  box(airport,0xf5c94a,-610,.17,z,22,.025,.28);
  box(airport,0xf5c94a,-610,.17,z+12,22,.025,.28);
 }
-const airportGroundFleet=[
- {name:'Baggage tug',url:'https://cdn.3dassets.dev/assets/26062/v1/model.glb',x:-610,z:-2490,rotation:0},
- {name:'Pushback tug',url:'https://cdn.3dassets.dev/assets/26063/v1/model.glb',x:-610,z:-2572,rotation:Math.PI},
- {name:'Belt loader',url:'https://cdn.3dassets.dev/assets/26064/v1/model.glb',x:-610,z:-2654,rotation:0},
- {name:'Catering truck',url:'https://cdn.3dassets.dev/assets/26066/v1/model.glb',x:-610,z:-2736,rotation:Math.PI},
- {name:'Fuel bowser',url:'https://cdn.3dassets.dev/assets/26069/v1/model.glb',x:-610,z:-2818,rotation:0},
- {name:'Passenger stairs',url:'https://cdn.3dassets.dev/assets/26071/v1/model.glb',x:-610,z:-2900,rotation:Math.PI},
- {name:'Ground power unit',url:'https://cdn.3dassets.dev/assets/26070/v1/model.glb',x:-610,z:-2982,rotation:0}
-];
-async function loadAirportGroundFleet(){
- try{
-  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
-  const loader=new GLTFLoader();
-  await Promise.all(airportGroundFleet.map(item=>new Promise(resolve=>{
-   loader.load(item.url,gltf=>{
-    const model=gltf.scene;
-    model.name='SKYBOUND '+item.name;
-    model.position.set(item.x,.18,item.z);
-    model.rotation.y=item.rotation;
-    model.traverse(node=>{
-     if(node.isMesh){
-      node.castShadow=true;
-      node.receiveShadow=true;
-      if(node.material){node.material.side=T.FrontSide}
-     }
-    });
-    airport.add(model);
-    resolve();
-   },undefined,error=>{
-    console.warn('SKYBOUND airport asset unavailable:',item.name,error);
-    resolve();
-   });
-  })));
- }catch(error){console.warn('SKYBOUND airport GLB loader unavailable; service apron remains usable.',error)}
+function makeGroundServiceVehicle(kind,x,z,rotation=0){
+ const root=group(airport,x,.18,z);root.rotation.y=rotation;
+ const amber=0xf2ad28,amber2=0xffc64a,whiteBody=0xe8edf0,blue=0x19384d,glass=0x102b3d,dark=0x202a33,metal=0x9ba9b1,rubber=0x151a20;
+ const part=(color,px,py,pz,w,h,l,rx=0)=>{const m=box(root,color,px,py,pz,w,h,l);m.rotation.x=rx;m.castShadow=true;m.receiveShadow=true;return m};
+ const wheel=(wx,wz,r=.38)=>{const m=cylinder(root,rubber,wx,.43,wz,r,.24,18);m.rotation.z=Math.PI/2;m.castShadow=true;const hub=cylinder(root,metal,wx*1.02,.43,wz,r*.43,.255,16);hub.rotation.z=Math.PI/2;};
+ const beacon=(px,pz)=>{cylinder(root,0x27323b,px,2.02,pz,.12,.09,10);const b=ball(root,0xff3a25,px,2.13,pz,.12,.12,.12);b.material=mat(0xff3a25,false)};
+ const window=(px,py,pz,w,h,l)=>part(glass,px,py,pz,w,h,l);
+ let width=2.05,length=4.4,axles=[-1.35,1.35],baseColor=amber;
+ if(kind==='fuel'||kind==='catering'){width=2.35;length=6.2;axles=[-2.0,0,2.0]}
+ if(kind==='stairs'||kind==='belt'){width=2.15;length=5.2;axles=[-1.65,1.65]}
+ if(kind==='gpu'){width=1.55;length=2.9;axles=[-0.85,0.85]}
+ const wheelRadius=kind==='pushback'?.43:kind==='fuel'||kind==='catering'?.39:.34;
+ axles.forEach(a=>{wheel(-width*.48,a,wheelRadius);wheel(width*.48,a,wheelRadius)});
+ part(dark,0,.68,0,width*.94,.36,length*.9);
+ if(kind==='tug'){
+  part(amber,0,1.0,-.15,1.65,.58,2.45);part(amber2,0,1.42,-.65,1.42,.82,1.22);
+  window(0,1.66,-.65,1.28,.48,1.08);part(blue,0,2.0,-.65,1.52,.12,1.34);
+  part(amber,0,.98,1.03,1.5,.5,.68);part(metal,0,.63,1.43,1.55,.18,.14);
+  beacon(0,-.65);
+ }else if(kind==='pushback'){
+  part(amber,0,1.03,-.1,2.35,.68,4.15);part(whiteBody,0,1.55,-.48,1.75,1.05,1.48);
+  window(0,1.8,-.43,1.62,.58,1.35);part(blue,0,2.12,-.45,1.9,.13,1.62);
+  part(dark,0,.82,2.18,2.3,.48,.28);part(amber2,0,1.12,-1.85,2.1,.22,.32);
+  beacon(0,-.45);
+ }else if(kind==='belt'){
+  part(amber,0,1.02,-1.0,2.0,.62,2.25);part(amber2,0,1.48,-1.48,1.45,.82,1.25);
+  window(0,1.7,-1.47,1.28,.46,1.1);part(blue,0,2.0,-1.47,1.5,.12,1.3);
+  part(dark,0,1.63,.95,1.35,.2,4.0,-.29);
+  for(let side of [-1,1]){part(amber2,side*.76,1.9,.95,.08,.38,4.0,-.29);part(metal,side*.83,1.52,.95,.07,.12,4.0,-.29)}
+  beacon(0,-1.47);
+ }else if(kind==='catering'){
+  part(whiteBody,0,2.75,-.8,2.22,2.55,2.7);part(amber,0,1.12,2.05,2.2,.65,1.15);
+  part(blue,0,1.58,2.05,1.65,.62,.08);part(whiteBody,0,4.08,-.8,2.3,.12,2.8);
+  for(let side of [-1,1]){part(metal,side*.92,1.95,.1,.12,1.8,.12);part(metal,side*.92,2.8,.1,.1,1.5,.1)}
+  beacon(0,2.05);
+ }else if(kind==='fuel'){
+  part(whiteBody,0,1.15,2.05,2.2,.8,1.45);window(0,1.65,2.05,1.75,.62,1.25);
+  const tank=cylinder(root,0xd6e0e4,0,1.88,-.72,.88,4.0,24);tank.rotation.x=Math.PI/2;tank.castShadow=true;
+  for(let zz of [-1.8,-.9,.1]){const band=cylinder(root,metal,0,1.88,zz,.91,.08,24);band.rotation.x=Math.PI/2}
+  part(amber,0,1.08,-2.55,2.15,.4,.25);beacon(0,2.05);
+ }else if(kind==='stairs'){
+  part(amber,0,1.0,-1.3,2.0,.58,2.35);part(amber2,0,1.45,-1.72,1.45,.78,1.15);
+  window(0,1.66,-1.72,1.25,.43,1.02);part(blue,0,1.98,-1.72,1.5,.12,1.25);
+  part(metal,0,2.1,.8,1.45,.18,4.15,-.36);
+  for(let j=0;j<12;j++)part(whiteBody,0,1.25+j*.105,-.65+j*.31,1.25,.08,.12,-.36);
+  for(let side of [-1,1])part(amber2,side*.77,2.34,.8,.08,.25,4.15,-.36);
+  beacon(0,-1.72);
+ }else if(kind==='gpu'){
+  part(amber,0,1.08,-.1,1.48,.95,2.35);part(whiteBody,0,1.62,-.1,1.36,.15,2.18);
+  for(let j=0;j<5;j++)part(dark,0,.98+j*.12,-.35,1.5,.035,.055);
+  part(metal,0,.65,1.65,.22,.12,1.1);beacon(0,-.1);
+ }
+ // Shared high-visibility markings, lamps and a clear ground contact shadow.
+ for(let side of [-1,1]){part(0xf5f2df,side*(width*.49),.96,0,.055,.12,length*.66);part(0xffe5a0,side*(width*.49),.58,length*.28,.09,.12,.18)}
+ for(let side of [-1,1]){const lamp=ball(root,0xfff0c5,side*(width*.34),1.0,length*.49,.13,.1,.08);lamp.material=mat(0xfff0c5,false)}
+ return root;
 }
-loadAirportGroundFleet();
+const groundFleetLayout=[
+ ['tug',-635,-2490,0],['pushback',-585,-2610,Math.PI],
+ ['belt',-635,-2730,0],['catering',-585,-2850,Math.PI],
+ ['fuel',-635,-2970,0],['stairs',-585,-3090,Math.PI],
+ ['gpu',-635,-3210,0]
+];
+groundFleetLayout.forEach(v=>makeGroundServiceVehicle(...v));
 const shadow=flat(scene,new T.MeshBasicMaterial({map:glowTex,color:0x000714,opacity:.78,transparent:true,depthWrite:false}),0,.17,0,31,41);shadow.rotation.x=-PI/2;
 const headlight=new T.SpotLight(0xfff6d5,0,320,.24,.6,1.4);scene.add(headlight,headlight.target);
 function environment(){const tm=selected[3],we=selected[2],night=tm===3,over=we===2;let a=[0xfbaf82,0xc8e4f7,0xffb07e,0x253959][tm],b=[0x496da3,0x0961aa,0x35356e,0x02081c][tm];if(over&&!night){a=0xbac8d3;b=0x586f87}skyU.hor.value.set(a);skyU.zen.value.set(b);skyU.sun.value.set(tm===1?-.65:.28,[.12,.66,.096,.52][tm],mode==='menu'?-.38:-.92).normalize();skyU.power.value=night?.1:over?.23:1;skyU.tint.value.set(tm===1?0xfff0db:0xffa056);scene.fog=new T.FogExp2(a,we===5?.00069:over?.000165:.000063);seaU.water.value.set(night?0x061525:tm===1?0x075e83:0x293f67);seaU.haze.value.set(a);sun.color.set([0xffc395,0xfff4dc,0xffac69,0x98bbff][tm]);sun.intensity=night?.36:over?.8:2.25;ambient.intensity=night?.45:tm===1?1.84:1.5;ambient.color.set(night?0x7495dc:0xd7ebff);ambient.groundColor.set(night?0x586589:0xadbed2);nightLights.visible=tm!==1||we===5;points.material.opacity=night?1:tm!==1||we===5?.85:.34;points.material.size=night?4:2.4;
