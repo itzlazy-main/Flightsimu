@@ -7,9 +7,9 @@ namespace Skybound.World
     public sealed class KeralaWorldBuilder : MonoBehaviour
     {
         [Range(40, 180)] public int xSegments = 100;
-        [Range(60, 220)] public int zSegments = 150;
+        [Range(60, 220)] public int zSegments = 190;
         public float worldWidthKm = 240f;
-        public float worldLengthKm = 380f;
+        public float worldLengthKm = 560f;
         public Material landMaterial;
         public Material seaMaterial;
 
@@ -45,7 +45,7 @@ namespace Skybound.World
                 float rolling = Mathf.Sin(wx * 0.00011f + wz * 0.00007f) * 90f +
                                 Mathf.Sin(wz * 0.00019f) * 42f;
                 float mountains = ridge * (850f + 550f * Mathf.Sin(wz * 0.000025f));
-                float height = Mathf.Max(-5f, inland * rolling + mountains * Mathf.Clamp01(inland));
+                float height = inland <= 0.001f ? -20f : Mathf.Max(0.5f, inland * rolling + mountains * Mathf.Clamp01(inland));
                 Vector3[] airportCenters = { new Vector3(43700f, 0f, 16800f), new Vector3(-4800f, 0f, 126200f), new Vector3(100000f, 0f, -168500f) };
                 for (int airport = 0; airport < airportCenters.Length; airport++)
                 {
