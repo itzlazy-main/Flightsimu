@@ -4,6 +4,7 @@ on:
     branches: [skybound-browser-v2]
     paths:
       - 'index.html'
+      - 'assets/**'
       - '.github/workflows/skybound-browser-smoke.yml'
   workflow_dispatch:
 jobs:
