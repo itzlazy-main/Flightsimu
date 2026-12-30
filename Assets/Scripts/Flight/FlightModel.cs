@@ -39,7 +39,8 @@ namespace Skybound.Flight
         [Header("Live instruments")]
         [SerializeField] private float iasKnots, altitudeMeters, aoaDegrees, sideslipDegrees, mach, loadFactor, verticalSpeed;
         [SerializeField] private float leftEngineN1, rightEngineN1;
-        [SerializeField] private bool gearDown = true;\n        [SerializeField, Range(0f, 1f)] private float flapPosition;
+        [SerializeField] private bool gearDown = true;
+        [SerializeField, Range(0f, 1f)] private float flapPosition;
 
         private Rigidbody rb;
         private FlightControls controls;
@@ -59,7 +60,8 @@ namespace Skybound.Flight
         public float Throttle => actualThrottle;
         public bool GearDown => gearDown;
         public float LeftEngineN1 => leftEngineN1;
-        public float RightEngineN1 => rightEngineN1;\n        public float FlapPosition => flapPosition;
+        public float RightEngineN1 => rightEngineN1;
+        public float FlapPosition => flapPosition;
         public Rigidbody Body => rb;
 
         private void Awake()
@@ -84,9 +86,11 @@ namespace Skybound.Flight
         {
             if (controls == null) return;
             if (controls.gearTogglePressed) gearDown = !gearDown;
-            if (controls.resetPressed) ResetAircraft();\n            if (controls.flapTogglePressed) flapPosition = controls.flaps;
+            if (controls.resetPressed) ResetAircraft();
+            if (controls.flapTogglePressed) flapPosition = controls.flaps;
             gear.gearDown = gearDown;
-            gear.brakes = controls.brakes;\n            gear.steeringInput = controls.yaw;
+            gear.brakes = controls.brakes;
+            gear.steeringInput = controls.yaw;
         }
 
         private void ResetAircraft()
@@ -143,7 +147,8 @@ namespace Skybound.Flight
                     (mach > 0.72f ? 0.12f * Mathf.Pow((mach - 0.72f) / 0.28f, 2f) : 0f), 0.015f, 1.6f);
                 float cy = cyBeta * beta + 0.12f * rudder;
 
-                Vector3 liftDirectionBody = new Vector3(0f, Mathf.Cos(alpha), Mathf.Sin(alpha)).normalized;\n                Vector3 liftBody = liftDirectionBody * (qbar * wingArea * cl);
+                Vector3 liftDirectionBody = new Vector3(0f, Mathf.Cos(alpha), Mathf.Sin(alpha)).normalized;
+                Vector3 liftBody = liftDirectionBody * (qbar * wingArea * cl);
                 Vector3 dragBody = -vBody.normalized * (qbar * wingArea * cd);
                 Vector3 sideBody = Vector3.right * (qbar * wingArea * cy);
                 rb.AddRelativeForce(liftBody + dragBody + sideBody, ForceMode.Force);
