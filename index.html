@@ -4603,53 +4603,79 @@ aircraftProfiles.forEach((p,i)=>addAircraftDetail(i));
 aircraftVisuals.forEach(v=>{if(v?.root)applyAircraftFinish(v.root)});
 function selectAircraftVisual(a){const idx=aircraftProfiles.indexOf(a.profile);craft.visible=idx<0;aircraftVisuals.forEach((v,i)=>{if(v)v.root.visible=i===idx});}
 selectAircraftVisual({profile:aircraftProfiles[0]});
-/* Licensed production aircraft models: amvlab/aircraft-models, CC BY 4.0.
-   The A320 and B737 GLBs are bundled locally; the procedural geometry remains
-   as a graceful fallback if the model loader or asset request fails. */
+/* Licensed production aircraft models.
+   A320/B737: amvlab/aircraft-models (CC BY 4.0).
+   C172/ATR72: kantin/terra optimized Sketchfab models (CC BY 4.0).
+   F-16: Zuujis aircraft pack (CC0 1.0). Full credits are in THIRD_PARTY_LICENSES.txt. */
 const importedAircraftModels={};
 async function loadRealAircraftModels(){
  try{
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
   const loader=new GLTFLoader();
-  const entries=[{index:0,url:'assets/aircraft/A320_nologo.glb',span:30},{index:1,url:'assets/aircraft/B737_nologo.glb',span:30}];
+  const entries=[
+   {index:0,url:'assets/aircraft/A320_nologo.glb',span:30,rotationY:Math.PI/2,enginePositions:[[-5.6,-1.25,5.4],[5.6,-1.25,5.4]]},
+   {index:1,url:'assets/aircraft/B737_nologo.glb',span:30,rotationY:Math.PI/2,enginePositions:[[-5.6,-1.25,5.4],[5.6,-1.25,5.4]]},
+   {index:2,url:'assets/aircraft/C172_c172.glb',span:11,rotationY:-Math.PI/2,cabinOffsetZ:3.8,propeller:true},
+   {index:3,url:'assets/aircraft/ATR72_atr72.glb',span:27,rotationY:-Math.PI/2,cabinOffsetZ:1.7,propellers:true},
+   {index:4,url:'assets/aircraft/F16_f16.glb',span:14,rotationY:0,cabinOffsetZ:8.4,enginePositions:[[0,-.3,6.6]],burner:true}
+  ];
   await Promise.all(entries.map(entry=>new Promise(resolve=>{
    loader.load(entry.url,gltf=>{
     const v=aircraftVisuals[entry.index],root=v?.root;
     if(!root){resolve();return}
     const model=gltf.scene;
-    // These source models are authored along the X axis; rotate their nose to SKYBOUND's -Z.
-    model.rotation.y=Math.PI/2;
+    // Source axes are per-asset: amvlab faces +X; the C172/ATR72 sources face -X;
+    // the Zuujis F-16 is already nose-forward along -Z.
+    model.rotation.y=entry.rotationY;
     model.updateMatrixWorld(true);
-    let bounds=new T.Box3().setFromObject(model),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
-    const horizontal=Math.max(size.x,size.z),scale=entry.span/Math.max(1,horizontal);
+    const bounds=new T.Box3().setFromObject(model);
+    const size=bounds.getSize(new T.Vector3());
+    const center=bounds.getCenter(new T.Vector3());
+    const horizontal=Math.max(size.x,size.z);
+    const scale=entry.span/Math.max(1,horizontal);
     model.scale.setScalar(scale);
     model.position.set(-center.x*scale,-center.y*scale,-center.z*scale);
     model.traverse(o=>{
-     if(o.isMesh){o.castShadow=true;o.receiveShadow=true;
-      if(o.material){const mats=Array.isArray(o.material)?o.material:[o.material];mats.forEach(m=>{
-       // Preserve the source GLB's authored PBR paint and material response.
-       // A global high-metalness override made painted fuselages look chrome-like.
-       m.envMapIntensity=1.1;
-       if(/engine|turbine|fan|exhaust|nozzle/i.test(o.name||'')){m.emissive=new T.Color(0x123c55);m.emissiveIntensity=.48}
-       m.needsUpdate=true;
-      })}
+     if(o.isMesh){
+      o.castShadow=true;o.receiveShadow=true;
+      if(o.material){
+       const mats=Array.isArray(o.material)?o.material:[o.material];
+       mats.forEach(m=>{m.envMapIntensity=1.1;m.needsUpdate=true});
+      }
      }
     });
-    // The GLB supplies the exterior. Keep only the separate procedural flight deck;
-    // hide the old placeholder fuselage, wings, control surfaces and exhaust geometry.
-    // The imported model is the single exterior, so no second airframe is rendered.
-    root.children.forEach(child=>{child.visible=child===v.cabin});
-    if(v.cabin)v.cabin.visible=true;
+    // One exterior only. Keep the flight deck and the real model's propeller helpers.
+    const retained=new Set([v.cabin]);
+    if(v.prop)retained.add(v.prop);
+    if(v.props)for(const p of v.props)retained.add(p);
+    root.children.forEach(child=>{child.visible=retained.has(child)});
+    if(v.cabin){v.cabin.visible=true;v.cabin.position.z+=entry.cabinOffsetZ||0}
     if(v.gearGroup)v.gearGroup.visible=false;
+    if(entry.propeller&&v.prop){
+     v.prop.position.set(0,0,-5.25);
+     v.prop.scale.setScalar(.48);
+     v.prop.visible=true;
+    }
+    if(entry.propellers&&v.props){
+     v.props.forEach((p,i)=>{
+      p.position.set((i===0?-1:1)*7,-.6,1.2);
+      p.scale.setScalar(.8);
+      p.visible=true;
+     });
+    }
     root.add(model);
-    // Twin-engine glow: soft blue-white core with a warm exhaust halo, driven by throttle.
     const engineGlows=[];
-    for(const side of [-1,1]){
-     const core=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0x8ceaff,transparent:true,opacity:.0,depthWrite:false,blending:T.AdditiveBlending}));
-     const halo=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0x1d9dff,transparent:true,opacity:.0,depthWrite:false,blending:T.AdditiveBlending}));
-     core.position.set(side*5.6,-1.25,5.4);halo.position.copy(core.position);
+    for(const [x,y,z] of (entry.enginePositions||[])){
+     const core=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0x8ceaff,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
+     const halo=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0x1d9dff,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
+     core.position.set(x,y,z);halo.position.copy(core.position);
      core.scale.set(1.5,1.5,1);halo.scale.set(3.6,3.6,1);
      root.add(halo,core);engineGlows.push({core,halo});
+    }
+    if(entry.burner){
+     const burner=new T.Sprite(new T.SpriteMaterial({map:glowTex,color:0x39bfff,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));
+     burner.position.set(0,-.05,6.8);burner.scale.set(1.1,1.1,1);
+     root.add(burner);v.burner=burner;
     }
     importedAircraftModels[entry.index]={model,url:entry.url,engineGlows,triangles:gltf.parser?.json?.meshes?.reduce((n,m)=>n+(m.primitives||[]).reduce((a,p)=>a+(p.extensions?.KHR_draco_mesh_compression?0:1),0),0)||0};
     resolve();
