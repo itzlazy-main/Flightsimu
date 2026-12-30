@@ -86,7 +86,7 @@ namespace Skybound.Flight
             if (controls.gearTogglePressed) gearDown = !gearDown;
             if (controls.resetPressed) ResetAircraft();\n            if (controls.flapTogglePressed) flapPosition = controls.flaps;
             gear.gearDown = gearDown;
-            gear.brakes = controls.brakes;
+            gear.brakes = controls.brakes;\n            gear.steeringInput = controls.yaw;
         }
 
         private void ResetAircraft()
