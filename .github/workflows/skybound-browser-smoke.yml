@@ -55,6 +55,9 @@ jobs:
             await page.locator('#start').click();
             await page.waitForTimeout(1500);
             if (!(await page.locator('#hud').isVisible())) throw new Error('Flight HUD did not start');
+            const visuals = await page.evaluate(() => window.__OPEN_GAME_TEST__.visuals());
+            if (visuals.length !== 5 || visuals.some(v => !v.exterior || !v.cockpit || v.exteriorParts < 4 || v.cockpitParts < 4)) throw new Error('Aircraft-specific exterior/interior models missing: ' + JSON.stringify(visuals));
+            console.log('AIRCRAFT MODELS:', JSON.stringify(visuals));
             const stick = await page.locator('#stick').boundingBox();
             await page.mouse.move(stick.x + stick.width/2, stick.y + stick.height/2);
             await page.mouse.down();
@@ -75,6 +78,17 @@ jobs:
             if (headingError > 12) throw new Error('Autopilot heading capture failed: ' + JSON.stringify(flightChecks.capture));
             if (!flightChecks.controlsAfterRelease.bankSettled) throw new Error('Sidestick did not return aircraft toward wings-level');
             console.log('PASS: mobile sidestick, takeoff, stable release, autopilot heading and altitude capture');
+            await page.reload({waitUntil:'domcontentloaded'});
+            await page.waitForTimeout(3500);
+            await page.locator('#pick0').click();
+            await page.locator('#opt4').click();
+            await page.locator('#start').click();
+            await page.waitForTimeout(500);
+            if (!(await page.locator('#ab').isVisible())) throw new Error('F-16 afterburner control is not visible');
+            await page.locator('#ab').click();
+            const fighterInput = await page.evaluate(() => window.__OPEN_GAME_TEST__.snapshot().controls);
+            if (!fighterInput.ab) throw new Error('F-16 afterburner did not engage');
+            console.log('PASS: five aircraft exterior/interior models and F-16 afterburner control');
             await browser.close();
           })().catch(e => { console.error(e); process.exit(1); });
           JS
