@@ -258,7 +258,9 @@ jobs:
                 return;
               }
               const clearance = terrainClearanceM === null ? null :
-                await livePage.evaluate(value => window.__OPEN_GAME_TEST__.setHeightAboveTerrainForTest(value), terrainClearanceM);
+                await livePage.evaluate(target =>
+                  window.__OPEN_GAME_TEST__.setHeightAboveTerrainForTest(target.terrainClearanceM,target.lat,target.lon),
+                sampleTarget);
               if (terrainClearanceM !== null && !clearance) {
                 liveScreenshotResults.push({name,status:'terrain-sample-unavailable'});
                 return;
@@ -301,12 +303,12 @@ jobs:
                 document.querySelector('#start').click();
               });
               await livePage.waitForTimeout(1000);
-              await captureLive('VOCI-overhead', ['VOCI', 10.151047, 76.400838, 9000, 4]);
-              await captureLive('VOCI-runway', ['VOCI', 10.151047, 76.400838, 650, 3, 90]);
-              await captureLive('Kochi-coast', ['VOCI', 10.02, 76.18, 9000, 4]);
-              await captureLive('OMDB-airport', ['OMDB', 25.24979, 55.370992, 9000, 4]);
+              await captureLive('VOCI-overhead', ['VOCI', 10.151047, 76.400838, 650, 4]);
+              await captureLive('VOCI-runway', ['VOCI', 10.151047, 76.400838, 3, 3, 90]);
+              await captureLive('Kochi-coast', ['VOCI', 10.02, 76.18, 1200, 4]);
+              await captureLive('OMDB-airport', ['OMDB', 25.24979, 55.370992, 650, 4]);
               await captureLive('mountain-terrain', ['EGLL', 27.9881, 86.925, 9000, 4], 1000);
-              await captureLive('aircraft-above-terrain', ['VOCI', 10.151047, 76.400838, 9000, 3]);
+              await captureLive('aircraft-above-terrain', ['VOCI', 10.151047, 76.400838, 1800, 3]);
               const boundary = await livePage.evaluate(() => {
                 const tile = window.__OPEN_GAME_TEST__.latLonToTile(10.151047, 76.400838, 14);
                 return window.__OPEN_GAME_TEST__.tileBounds(tile.z, tile.x, tile.y);
