@@ -62,7 +62,7 @@ namespace Skybound.Flight
         public float LeftEngineN1 => leftEngineN1;
         public float RightEngineN1 => rightEngineN1;
         public float FlapPosition => flapPosition;
-        public Rigidbody Body => rb;
+        public Rigidbody Body => rb;\n\n        public void SetSpawnPose(Vector3 position, Quaternion rotation)\n        {\n            spawnPosition = position;\n            spawnRotation = rotation;\n            rb.linearVelocity = Vector3.zero;\n            rb.angularVelocity = Vector3.zero;\n            transform.SetPositionAndRotation(position, rotation);\n        }
 
         private void Awake()
         {
@@ -120,7 +120,7 @@ namespace Skybound.Flight
             sideslipDegrees = beta * Mathf.Rad2Deg;
             mach = speed / Mathf.Sqrt(1.4f * 287.05f * temp);
             iasKnots = speed * Mathf.Sqrt(rho / 1.225f) * 1.943844f;
-            verticalSpeed = rb.linearVelocity.y * 60f;
+            verticalSpeed = rb.linearVelocity.y * 196.8504f; // metres/second to feet/minute
 
             if (controls != null)
             {
@@ -156,7 +156,7 @@ namespace Skybound.Flight
                 Vector3 rates = transform.InverseTransformDirection(rb.angularVelocity);
                 float p = rates.z, q = rates.x, r = rates.y;
                 float rollMoment = qbar * wingArea * span * (clBeta * beta + 0.16f * aileron - 0.48f * p * span / (2f * speed));
-                float pitchMoment = qbar * wingArea * meanChord * (cmAlpha * alpha + 0.85f * elevator - 7.5f * q * meanChord / (2f * speed));
+                float pitchMoment = qbar * wingArea * meanChord * (cmAlpha * alpha - 0.85f * elevator - 7.5f * q * meanChord / (2f * speed));
                 float yawMoment = qbar * wingArea * span * (cnBeta * beta + 0.12f * rudder - 0.32f * r * span / (2f * speed));
                 rb.AddRelativeTorque(new Vector3(pitchMoment, yawMoment, rollMoment), ForceMode.Force);
                 loadFactor = cl * qbar * wingArea / (massKg * G);
