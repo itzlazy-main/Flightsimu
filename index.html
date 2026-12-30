@@ -4891,10 +4891,14 @@ function step(dt){
   apRoll=cl((desiredBank-a.bank)*1.65-a.br*1.05,-.42,.42);
  }
  if(a.ap&&a.alt){
+  // Cascaded altitude/vertical-speed/pitch hold. The previous high-gain altitude
+  // loop demanded excessive climb, then drove the aircraft through a stall.
+  // Keep the vertical-speed target bounded and use pitch-rate damping.
   const altitudeError=a.tgtA/FT-(a.y+9);
-  const desiredVS=cl(altitudeError*.105-a.vy*.82,-7.0,Math.min(a.profile.climb,Math.max(1.2,(a.ias-a.profile.rotate*.62)*.055)));
-  const desiredPitch=cl(Math.asin(cl(desiredVS/Math.max(38,v),-.22,.22))+.012*(desiredVS-a.vy)+a.trim,-.17,.30);
-  apPitch=cl((desiredPitch-a.pitch)*1.55-a.pr*1.15,-.28,.28);
+  const climbLimit=Math.min(a.profile.climb,Math.max(1.0,(a.ias-a.profile.rotate*.62)*.045));
+  const desiredVS=cl(altitudeError*.025-a.vy*1.15,-3.8,climbLimit);
+  const desiredPitch=cl(Math.atan2(desiredVS,Math.max(38,v))+a.trim,-.12,.22);
+  apPitch=cl((desiredPitch-a.pitch)*2.35-a.pr*1.55,-.48,.48);
  }
  const rollCommand=a.ap&&a.hdg?apRoll:rollIn*.92;
  const pitchCommand=a.ap&&a.alt?apPitch:pitchIn*.82+a.trim*.24;
