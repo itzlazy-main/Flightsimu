@@ -65,6 +65,22 @@ jobs:
             if (!(await page.locator('#mapScreen').isVisible())) throw new Error('Navigation map did not open');
             const mapCheck = await page.evaluate(() => ({width:document.querySelector('#mapCanvas').width,height:document.querySelector('#mapCanvas').height,readout:document.querySelector('#mapReadout').textContent}));
             if (mapCheck.width < 100 || mapCheck.height < 100 || !mapCheck.readout.includes('HDG')) throw new Error('Live navigation map failed to initialise: ' + JSON.stringify(mapCheck));
+            const worldCheck = await page.evaluate(() => window.__OPEN_GAME_TEST__.worldChecks());
+            if (worldCheck.airportCount < 50 || worldCheck.continents.length < 6 || !worldCheck.globalVectors) throw new Error('Global airport/geography data failed to load: ' + JSON.stringify(worldCheck));
+            const planned = await page.evaluate(() => {
+              const search = document.querySelector('#airportSearch');
+              search.value = 'london';
+              search.dispatchEvent(new Event('input',{bubbles:true}));
+              const heathrow = [...document.querySelectorAll('#airportSearchResults button')].find(button => button.textContent.includes('Heathrow'));
+              if (!heathrow) return {error:'Heathrow search result missing'};
+              heathrow.click();
+              return window.__OPEN_GAME_TEST__.worldChecks();
+            });
+            if (planned.error || planned.route?.from !== 'EGLL' || planned.route?.to !== 'OMDB' || planned.route.distanceNm < 2900 || planned.route.distanceNm > 3050) {
+              throw new Error('Global airport search/route calculation failed: ' + JSON.stringify(planned));
+            }
+            await page.evaluate(() => window.__OPEN_GAME_TEST__.planRoute('VOCI','OMDB'));
+            console.log('PASS: global airport database, six-continent coverage, Heathrow search and great-circle route', JSON.stringify(worldCheck));
             await page.locator('#mapZoomIn').click();
             await page.locator('#mapClose').click();
             if (await page.locator('#mapScreen').isVisible()) throw new Error('Navigation map did not close');
@@ -102,7 +118,11 @@ jobs:
             const headingError = Math.abs(((flightChecks.capture.heading - 120 + 540) % 360) - 180);
             if (headingError > 12) throw new Error('Autopilot heading capture failed: ' + JSON.stringify(flightChecks.capture));
             if (!flightChecks.controlsAfterRelease.bankSettled) throw new Error('Sidestick did not return aircraft toward wings-level');
-            console.log('PASS: mobile sidestick, takeoff, stable release, autopilot heading and altitude capture');
+            const landing = await page.evaluate(() => window.__OPEN_GAME_TEST__.landingDiagnostic());
+            if (!landing.touchdown || !landing.stopped || landing.reason || landing.touchdown.sink > 250) {
+              throw new Error('Landing flare/touchdown diagnostic failed: ' + JSON.stringify(landing));
+            }
+            console.log('PASS: mobile sidestick, takeoff, stable release, AP heading/altitude capture, landing and rollout', JSON.stringify(landing.touchdown));
             const touchCheck = await page.evaluate(() => {
               const el = document.querySelector('#stick'), r = el.getBoundingClientRect();
               const base = {pointerId:77,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true};
