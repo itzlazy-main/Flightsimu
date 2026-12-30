@@ -27,6 +27,11 @@ namespace Skybound.Flight
 
         private void Reset() { aircraftBody = GetComponent<Rigidbody>(); }
 
+        public void ResetContactState()
+        {
+            for (int i = 0; i < compression.Length; i++) compression[i] = 0f;
+        }
+
         private void FixedUpdate()
         {
             if (aircraftBody == null) aircraftBody = GetComponent<Rigidbody>();
