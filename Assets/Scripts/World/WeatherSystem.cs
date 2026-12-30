@@ -43,7 +43,9 @@ namespace Skybound.World
 
         private void BuildCloudDeck()
         {
-            Material cloud = new Material(Shader.Find("Standard"));
+            Shader shader = Shader.Find("Standard");
+            if (shader == null) return;
+            Material cloud = new Material(shader);
             cloud.color = new Color(0.92f, 0.95f, 1f, 0.55f);
             cloud.SetFloat("_Mode", 3f); cloud.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
             cloud.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
