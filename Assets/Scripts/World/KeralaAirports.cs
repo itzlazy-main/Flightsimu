@@ -44,6 +44,15 @@ namespace Skybound.World
             Create(airport.transform, "Taxiway", new Vector3(75f, 0.08f, -450f), new Vector3(18f, 0.16f, 1500f), new Color(0.2f, 0.21f, 0.2f));
             Create(airport.transform, "Terminal", new Vector3(150f, 8f, -700f), new Vector3(100f, 16f, 65f), new Color(0.56f, 0.59f, 0.61f));
             Create(airport.transform, "Hangar", new Vector3(-100f, 12f, -850f), new Vector3(65f, 24f, 85f), new Color(0.35f, 0.4f, 0.44f));
+            Create(airport.transform, "Apron", new Vector3(85f, 0.09f, -420f), new Vector3(260f, 0.15f, 320f), new Color(0.24f, 0.25f, 0.26f));
+            Create(airport.transform, "Runway threshold north", new Vector3(0f, 0.24f, 1540f), new Vector3(32f, 0.06f, 4f), Color.white);
+            Create(airport.transform, "Runway threshold south", new Vector3(0f, 0.24f, -1540f), new Vector3(32f, 0.06f, 4f), Color.white);
+            for (int lights = 0; lights < 16; lights++)
+            {
+                float z = -1450f + lights * 190f;
+                Create(airport.transform, "Runway edge light L", new Vector3(-25f, 0.35f, z), new Vector3(0.8f, 0.5f, 0.8f), new Color(0.3f, 0.8f, 1f));
+                Create(airport.transform, "Runway edge light R", new Vector3(25f, 0.35f, z), new Vector3(0.8f, 0.5f, 0.8f), new Color(0.3f, 0.8f, 1f));
+            }
             for (int i = 0; i < 9; i++)
                 Create(airport.transform, "Apron stand " + (i + 1), new Vector3(80f + (i % 3) * 34f, 0.12f, -250f - (i / 3) * 55f),
                     new Vector3(26f, 0.12f, 42f), new Color(0.28f, 0.29f, 0.3f));
