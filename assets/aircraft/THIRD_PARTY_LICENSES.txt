@@ -1,0 +1,8 @@
+Third-party aircraft models
+
+Airbus A320 and Boeing 737 models are from amvlab/aircraft-models.
+Copyright (c) 2026 amvlab. Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+Source: https://github.com/amvlab/aircraft-models
+License: https://creativecommons.org/licenses/by/4.0/
+
+Models are used as supplied (logo-free variants); no modifications made.
