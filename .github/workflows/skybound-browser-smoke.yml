@@ -55,6 +55,22 @@ jobs:
             if (menuOverlap.proceduralCraftVisible || menuOverlap.visibleAircraftRoots !== 1 || menuOverlap.activeAircraftRoot !== 0) {
               throw new Error('Menu hero aircraft is being rendered with a second procedural airframe: ' + JSON.stringify(menuOverlap));
             }
+            const previewRotation = await page.evaluate(() => {
+              const canvas = document.querySelector('#game'), before = window.__OPEN_GAME_TEST__.menuOverlapChecks().previewYaw;
+              canvas.dispatchEvent(new PointerEvent('pointerdown',{pointerId:91,clientX:240,clientY:180,bubbles:true}));
+              canvas.dispatchEvent(new PointerEvent('pointermove',{pointerId:91,clientX:360,clientY:180,bubbles:true}));
+              canvas.dispatchEvent(new PointerEvent('pointerup',{pointerId:91,clientX:360,clientY:180,bubbles:true}));
+              return {before,after:window.__OPEN_GAME_TEST__.menuOverlapChecks().previewYaw};
+            });
+            if (Math.abs(previewRotation.after-previewRotation.before) < .5) throw new Error('Aircraft preview did not rotate with pointer input: ' + JSON.stringify(previewRotation));
+            await page.locator('#cinematicBtn').click();
+            if (!(await page.locator('#cineOverlay').isVisible())) throw new Error('Opening cinematic did not start');
+            await page.locator('#cineSkip').click();
+            if (!(await page.locator('#hud').isVisible())) throw new Error('Skipping the cinematic did not enter the flight');
+            await page.locator('#pause').click();
+            await page.locator('#home').click();
+            if (!(await page.locator('#menu').isVisible()) || await page.locator('#cineOverlay').isVisible()) throw new Error('Returning home after the cinematic failed');
+            console.log('PASS: rotatable aircraft preview and skippable live 3D introduction');
             await page.locator('#pick0').click();
             await page.locator('#opt0').click();
             if (!(await page.locator('#pick0').innerText()).includes('Airbus A320')) throw new Error('Aircraft selection did not update');
