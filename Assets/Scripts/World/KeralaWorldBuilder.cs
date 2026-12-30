@@ -32,6 +32,12 @@ namespace Skybound.World
             int[] triangles = new int[xSegments * zSegments * 6];
             Vector2[] uv = new Vector2[vertices.Length];
             float width = worldWidthKm * 1000f, length = worldLengthKm * 1000f;
+            Vector3[] airportCenters =
+            {
+                new Vector3(43700f, 0f, 16800f),
+                new Vector3(-4800f, 0f, 126200f),
+                new Vector3(100000f, 0f, -168500f)
+            };
             for (int z = 0; z <= zSegments; z++)
             for (int x = 0; x <= xSegments; x++)
             {
@@ -46,7 +52,6 @@ namespace Skybound.World
                                 Mathf.Sin(wz * 0.00019f) * 42f;
                 float mountains = ridge * (850f + 550f * Mathf.Sin(wz * 0.000025f));
                 float height = inland <= 0.001f ? -20f : Mathf.Max(0.5f, inland * rolling + mountains * Mathf.Clamp01(inland));
-                Vector3[] airportCenters = { new Vector3(43700f, 0f, 16800f), new Vector3(-4800f, 0f, 126200f), new Vector3(100000f, 0f, -168500f) };
                 for (int airport = 0; airport < airportCenters.Length; airport++)
                 {
                     float distance = Vector2.Distance(new Vector2(wx, wz), new Vector2(airportCenters[airport].x, airportCenters[airport].z));
@@ -86,7 +91,10 @@ namespace Skybound.World
         {
             Shader shader = Shader.Find("Standard");
             if (shader == null) shader = Shader.Find("Universal Render Pipeline/Lit");
-            Material material = new Material(shader); material.color = color; return material;
+            if (shader == null) return null;
+            Material material = new Material(shader);
+            material.color = color;
+            return material;
         }
     }
 }
