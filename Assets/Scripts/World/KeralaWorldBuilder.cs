@@ -38,14 +38,21 @@ namespace Skybound.World
                 float nx = (float)x / xSegments, nz = (float)z / zSegments;
                 float wx = (nx - 0.5f) * width;
                 float wz = (nz - 0.5f) * length;
-                float coast = -65000f + 8500f * Mathf.Sin(wz / 43000f) + 3500f * Mathf.Sin(wz / 13000f);
+                float coast = 10000f - 0.35f * wz + 6500f * Mathf.Sin(wz / 43000f) + 2200f * Mathf.Sin(wz / 13000f);
                 float inland = Mathf.InverseLerp(coast, 115000f, wx);
                 float hills = Mathf.Max(0f, inland);
                 float ridge = Mathf.Exp(-Mathf.Pow((wx - 85000f) / 30000f, 2f));
                 float rolling = Mathf.Sin(wx * 0.00011f + wz * 0.00007f) * 90f +
                                 Mathf.Sin(wz * 0.00019f) * 42f;
                 float mountains = ridge * (850f + 550f * Mathf.Sin(wz * 0.000025f));
-                float height = Mathf.Max(-2f, inland * rolling + mountains * Mathf.Clamp01(inland));
+                float height = Mathf.Max(-5f, inland * rolling + mountains * Mathf.Clamp01(inland));
+                Vector3[] airportCenters = { new Vector3(43700f, 0f, 16800f), new Vector3(-4800f, 0f, 126200f), new Vector3(100000f, 0f, -168500f) };
+                for (int airport = 0; airport < airportCenters.Length; airport++)
+                {
+                    float distance = Vector2.Distance(new Vector2(wx, wz), new Vector2(airportCenters[airport].x, airportCenters[airport].z));
+                    float flatten = 1f - Mathf.SmoothStep(1800f, 5200f, distance);
+                    height = Mathf.Lerp(height, 2f, flatten);
+                }
                 int index = z * (xSegments + 1) + x;
                 vertices[index] = new Vector3(wx, height, wz);
                 uv[index] = new Vector2(nx * 8f, nz * 12f);
