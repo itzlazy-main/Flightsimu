@@ -27,7 +27,7 @@ jobs:
           from pathlib import Path
           import re
           html = Path('index.html').read_text()
-          scripts = re.findall(r'<script([^>]*)>([\\s\\S]*?)</script>', html, re.I)
+          scripts = re.findall(r'<script([^>]*)>(.*?)</script>', html, re.I | re.S)
           main = next((body for attrs, body in scripts if 'data-opengame-engine' in attrs), None)
           if main is None:
               raise SystemExit('Main SKYBOUND engine script was not found')
