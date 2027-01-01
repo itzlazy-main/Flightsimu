@@ -155,6 +155,8 @@ test('composer aggregates all internal render passes into one displayed frame', 
   assert.deepEqual(harness.monitor.snapshot().stats, {
     calls: 12, triangles: 3600, geometries: 12, textures: 7, programs: 3,
   });
+  assert.equal(renderer.info.render.calls, 12);
+  assert.equal(renderer.info.render.triangles, 3600);
   assert.equal(harness.monitor.snapshot().renderHzWindowCount, 1);
   assert.equal(renderer.info.autoReset, true);
 
