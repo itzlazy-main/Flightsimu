@@ -27,10 +27,12 @@ jobs:
           from pathlib import Path
           import re
           html = Path('index.html').read_text()
-          scripts = re.findall(r'<script[^>]*>([\s\S]*?)</script>', html, re.I)
-          if not scripts:
-              raise SystemExit('No inline simulator script found')
-          Path('/tmp/skybound.js').write_text(scripts[-1])
+          scripts = re.findall(r'<script([^>]*)>([\\s\\S]*?)</script>', html, re.I)
+          main = next((body for attrs, body in scripts if 'data-opengame-engine' in attrs), None)
+          if main is None:
+              raise SystemExit('Main SKYBOUND engine script was not found')
+          Path('/tmp/skybound.js').write_text(main)
+          Path('/tmp/skybound-perf.mjs').write_text(Path('src/perf-metrics.mjs').read_text())
           required = ['Airbus A320', 'Boeing 737-800', 'Cessna 172', 'ATR 72-600', 'F-16 Fighting Falcon']
           missing = [name for name in required if name not in html]
           if missing:
@@ -38,6 +40,7 @@ jobs:
           print('Aircraft options present:', ', '.join(required))
           PY
           node --check /tmp/skybound.js
+          node --check /tmp/skybound-perf.mjs
       - name: Install browser test runtime
         run: |
           npm install --no-save playwright
