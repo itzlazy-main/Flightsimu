@@ -19,6 +19,8 @@ jobs:
           node-version: 22
       - name: Test deterministic world, airport, and provider-loader fixtures
         run: node --test scripts/world.test.mjs
+      - name: Test opt-in renderer performance instrumentation
+        run: node --test scripts/perf-metrics.test.mjs
       - name: Extract and syntax-check simulator JavaScript
         run: |
           python3 - <<'PY'
