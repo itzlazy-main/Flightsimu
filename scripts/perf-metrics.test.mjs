@@ -191,6 +191,63 @@ test('missing renderer is harmless and can attach after it appears', () => {
   harness.monitor.disable();
 });
 
+test('autoReset false reports per-render deltas without changing the setting', () => {
+  const renderer = makeRenderer();
+  renderer.info.autoReset = false;
+  renderer.info.render.calls = 10;
+  renderer.info.render.triangles = 3000;
+  const harness = makeMonitor({ renderer });
+  harness.monitor.enable();
+  renderer.render();
+  assert.deepEqual(harness.monitor.snapshot().stats, {
+    calls: 4, triangles: 1200, geometries: 12, textures: 7, programs: 3,
+  });
+  assert.equal(renderer.info.autoReset, false);
+  harness.monitor.disable();
+});
+
+test('composer aggregates passes when autoReset was already disabled', () => {
+  const renderer = makeRenderer();
+  renderer.info.autoReset = false;
+  renderer.info.render.calls = 5;
+  renderer.info.render.triangles = 500;
+  const composer = { render() { renderer.render(); renderer.render(); renderer.render(); } };
+  const harness = makeMonitor({ renderer, composer });
+  harness.monitor.enable();
+  composer.render();
+  assert.deepEqual(harness.monitor.snapshot().stats, {
+    calls: 12, triangles: 3600, geometries: 12, textures: 7, programs: 3,
+  });
+  assert.equal(renderer.info.autoReset, false);
+  harness.monitor.disable();
+});
+
+test('disposing a renderer detaches instrumentation and waits for replacement', () => {
+  const renderer = makeRenderer();
+  const replacement = makeRenderer();
+  const originalRender = renderer.render;
+  let disposed = false;
+  const originalDispose = function () { disposed = true; };
+  renderer.dispose = originalDispose;
+  const harness = makeMonitor({ renderer });
+
+  harness.monitor.enable();
+  assert.notEqual(renderer.render, originalRender);
+  renderer.dispose();
+  assert.equal(disposed, true);
+  assert.equal(renderer.render, originalRender);
+  assert.equal(renderer.dispose, originalDispose);
+  assert.equal(harness.monitor.snapshot().attached, false);
+
+  harness.tick();
+  assert.equal(harness.monitor.snapshot().attached, false);
+  harness.setRenderer(replacement);
+  harness.tick();
+  assert.equal(harness.monitor.snapshot().attached, true);
+  harness.monitor.disable();
+  assert.equal(replacement.render instanceof Function, true);
+});
+
 test('renderer replacement is detected while diagnostics are enabled', () => {
   const first = makeRenderer();
   const second = makeRenderer();
