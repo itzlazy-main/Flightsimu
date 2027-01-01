@@ -68,6 +68,26 @@ jobs:
             });
             await page.goto('http://127.0.0.1:4173', {waitUntil:'domcontentloaded'});
             await page.waitForTimeout(5000);
+            const perfDefault = await page.evaluate(() => ({
+              installed: !!window.__skyboundPerf,
+              enabled: window.__skyboundPerf?.snapshot().enabled,
+              attached: window.__skyboundPerf?.snapshot().attached
+            }));
+            if (!perfDefault.installed || perfDefault.enabled || perfDefault.attached) {
+              throw new Error('Performance diagnostics must be installed but disabled by default: ' + JSON.stringify(perfDefault));
+            }
+            await page.evaluate(() => window.__skyboundPerf.enable());
+            await page.waitForFunction(() => window.__skyboundPerf?.snapshot().attached === true);
+            await page.waitForTimeout(650);
+            const perfLive = await page.evaluate(() => window.__skyboundPerf.snapshot());
+            if (!perfLive.stats || !Number.isFinite(perfLive.stats.calls) || !Number.isFinite(perfLive.stats.triangles)) {
+              throw new Error('Renderer diagnostics did not capture real Three.js statistics: ' + JSON.stringify(perfLive));
+            }
+            await page.evaluate(() => window.__skyboundPerf.disable());
+            if (await page.evaluate(() => window.__skyboundPerf.snapshot().attached)) {
+              throw new Error('Performance diagnostics did not detach cleanly');
+            }
+            console.log('PASS: opt-in renderer diagnostics, Three.js counters, and clean disable', JSON.stringify(perfLive));
             if (!(await page.locator('#pick0').isVisible())) throw new Error('Flight setup did not render');
             await page.evaluate(() => window.__OPEN_GAME_TEST__.useTerrainFixture());
             const menuOverlap = await page.evaluate(() => window.__OPEN_GAME_TEST__.menuOverlapChecks());
