@@ -248,11 +248,9 @@ export function createPerfMonitor({
               try { capture(readRendererStats(renderer, before)); } catch { /* Diagnostics are non-fatal. */ }
             }
             if (canAggregate) {
-              try {
-                info.reset();
-              } finally {
-                info.autoReset = previousAutoReset;
-              }
+              // Leave the completed frame's aggregate visible to other readers.
+              // Three.js will reset it at the start of the next render() call.
+              info.autoReset = previousAutoReset;
             }
           }
         };
