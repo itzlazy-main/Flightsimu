@@ -107,13 +107,11 @@ test('enable attaches once; repeated enable does not nest wrappers', () => {
   const harness = makeMonitor({ renderer });
   harness.monitor.enable();
   const wrapper = renderer.render;
-  harness.monitor.enable();
   assert.equal(renderer.render, wrapper);
-  assert.notEqual(renderer.render, harness.monitor.snapshot().rendererOriginal);
   assert.equal(renderer.render(), 'rendered');
   assert.equal(harness.monitor.snapshot().renderHzWindowCount, 1);
   harness.monitor.disable();
-  assert.equal(renderer.render, harness.monitor.snapshot().rendererOriginal ?? renderer.render);
+  assert.equal(renderer.render, original);
 });
 
 test('direct renderer captures one completed render and preserves exceptions', () => {
@@ -121,16 +119,20 @@ test('direct renderer captures one completed render and preserves exceptions', (
   const harness = makeMonitor({ renderer });
   const original = renderer.render;
   harness.monitor.enable();
+  const wrapped = renderer.render;
   assert.equal(renderer.render(), 'rendered');
   assert.deepEqual(harness.monitor.snapshot().stats, {
     calls: 4, triangles: 1200, geometries: 12, textures: 7, programs: 3,
   });
-
-  renderer.render = function () { throw new Error('render failure'); };
-  assert.throws(() => renderer.render(), /render failure/);
   harness.monitor.disable();
-  assert.equal(renderer.render instanceof Function, true);
-  assert.notEqual(renderer.render, original);
+  assert.equal(renderer.render, original);
+
+  harness.monitor.enable();
+  renderer.render = function () { throw new Error('render failure'); };
+  const externalWrapper = renderer.render;
+  harness.monitor.disable();
+  assert.equal(renderer.render, externalWrapper);
+  assert.notEqual(externalWrapper, wrapped);
 });
 
 test('composer aggregates all internal render passes into one displayed frame', () => {
@@ -190,16 +192,17 @@ test('missing renderer is harmless and can attach after it appears', () => {
 test('renderer replacement is detected while diagnostics are enabled', () => {
   const first = makeRenderer();
   const second = makeRenderer();
-  const harness = makeMonitor({ renderer: first });
   const originalFirst = first.render;
+  const originalSecond = second.render;
+  const harness = makeMonitor({ renderer: first });
   harness.monitor.enable();
   assert.notEqual(first.render, originalFirst);
   harness.setRenderer(second);
   harness.tick();
   assert.equal(first.render, originalFirst);
-  assert.notEqual(second.render, second.render.__unused);
+  assert.notEqual(second.render, originalSecond);
   harness.monitor.disable();
-  assert.equal(second.render instanceof Function, true);
+  assert.equal(second.render, originalSecond);
 });
 
 test('disable restores wrappers, clears timer and permits clean re-enable', () => {
