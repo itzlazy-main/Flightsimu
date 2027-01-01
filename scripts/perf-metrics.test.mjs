@@ -104,9 +104,11 @@ test('disabled monitor does not wrap renderer methods', () => {
 
 test('enable attaches once; repeated enable does not nest wrappers', () => {
   const renderer = makeRenderer();
+  const original = renderer.render;
   const harness = makeMonitor({ renderer });
   harness.monitor.enable();
   const wrapper = renderer.render;
+  harness.monitor.enable();
   assert.equal(renderer.render, wrapper);
   assert.equal(renderer.render(), 'rendered');
   assert.equal(harness.monitor.snapshot().renderHzWindowCount, 1);
