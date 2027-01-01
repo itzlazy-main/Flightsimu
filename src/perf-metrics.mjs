@@ -73,6 +73,9 @@ export function createPerfMonitor({
     composer: null,
     rendererOriginal: null,
     rendererWrapper: null,
+    rendererDisposeOriginal: null,
+    rendererDisposeWrapper: null,
+    disposedRenderer: null,
     composerOriginal: null,
     composerWrapper: null,
     inComposer: false,
@@ -131,6 +134,9 @@ export function createPerfMonitor({
       if (renderer && state.rendererWrapper && renderer.render === state.rendererWrapper) {
         renderer.render = state.rendererOriginal;
       }
+      if (renderer && state.rendererDisposeWrapper && renderer.dispose === state.rendererDisposeWrapper) {
+        renderer.dispose = state.rendererDisposeOriginal;
+      }
     } catch { /* Never interfere with the simulator during cleanup. */ }
 
     try {
@@ -143,6 +149,8 @@ export function createPerfMonitor({
     state.composer = null;
     state.rendererOriginal = null;
     state.rendererWrapper = null;
+    state.rendererDisposeOriginal = null;
+    state.rendererDisposeWrapper = null;
     state.composerOriginal = null;
     state.composerWrapper = null;
     state.attached = false;
@@ -162,7 +170,12 @@ export function createPerfMonitor({
       return false;
     }
 
-    if (!renderer || typeof renderer.render !== 'function') return false;
+    if (!renderer || typeof renderer.render !== 'function') {
+      if (state.attached) detach();
+      return false;
+    }
+    if (renderer === state.disposedRenderer) return false;
+    if (state.disposedRenderer && renderer !== state.disposedRenderer) state.disposedRenderer = null;
     if (state.attached && state.renderer === renderer && state.composer === (composer || null)) return true;
 
     detach();
@@ -190,6 +203,21 @@ export function createPerfMonitor({
       state.renderer = renderer;
       state.rendererOriginal = originalRender;
       state.rendererWrapper = renderWrapper;
+
+      if (typeof renderer.dispose === 'function') {
+        const originalDispose = renderer.dispose;
+        const disposeWrapper = function (...args) {
+          state.disposedRenderer = renderer;
+          try {
+            return originalDispose.apply(this, args);
+          } finally {
+            if (state.renderer === renderer) detach();
+          }
+        };
+        renderer.dispose = disposeWrapper;
+        state.rendererDisposeOriginal = originalDispose;
+        state.rendererDisposeWrapper = disposeWrapper;
+      }
 
       if (composer && typeof composer.render === 'function') {
         const originalComposerRender = composer.render;
